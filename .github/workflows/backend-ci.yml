@@ -18,3 +18,12 @@ jobs:
           cache: gradle
       - name: Run backend tests
         run: ./gradlew test --no-daemon
+
+      - name: Upload generated OpenAPI contract
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: awarespan-openapi-contract
+          path: build/openapi/openapi.json
+          if-no-files-found: error
+          retention-days: 14

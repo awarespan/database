@@ -82,3 +82,9 @@ management:
       enabled: false
     diskSpace:
       enabled: false
+
+springdoc:
+  api-docs:
+    enabled: ${OPENAPI_ENABLED:true}
+  swagger-ui:
+    enabled: false

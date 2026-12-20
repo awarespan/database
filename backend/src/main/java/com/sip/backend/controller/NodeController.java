@@ -1,6 +1,8 @@
 package com.sip.backend.controller;
 
 import com.sip.backend.dto.NodeDto;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.sip.backend.dto.NodeEnrollmentRequest;
 import com.sip.backend.dto.NodeEnrollmentResponse;
 import com.sip.backend.dto.NodeHeartbeatPayload;
@@ -15,6 +17,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
+@Tag(name = "Nodes")
 @RequestMapping("/api/v1/nodes")
 public class NodeController {
 
@@ -29,22 +32,26 @@ public class NodeController {
     }
 
     @GetMapping
+    @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<List<NodeDto>> listNodes() {
         // Never serialize Node entities here: they contain installation IDs and device secrets.
         return ResponseEntity.ok(piNodeService.getAllNodes());
     }
 
     @GetMapping("/{id}")
+    @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<NodeDto> getNode(@PathVariable String id) {
         return ResponseEntity.ok(piNodeService.getNode(id));
     }
 
     @PostMapping("/enroll")
+    @SecurityRequirement(name = "enrollmentApiKey")
     public ResponseEntity<NodeEnrollmentResponse> enrollNode(@RequestBody NodeEnrollmentRequest request) {
         return ResponseEntity.ok(nodeService.enroll(request));
     }
 
     @PostMapping("/{id}/heartbeat")
+    @SecurityRequirement(name = "nodeToken")
     public ResponseEntity<?> heartbeat(@PathVariable String id, @RequestBody NodeHeartbeatPayload payload) {
         try {
             payload.setNodeId(id);
@@ -56,6 +63,7 @@ public class NodeController {
     }
 
     @PutMapping("/{id}/status")
+    @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<?> updateStatus(@PathVariable String id, @RequestParam String status) {
         return nodeService.findById(id).map(node -> {
             try {

@@ -1,6 +1,8 @@
 package com.sip.backend.controller;
 
 import com.sip.backend.dto.*;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.sip.backend.entity.Incident;
 import com.sip.backend.entity.Incident.IncidentState;
 import com.sip.backend.incident.IncidentMapper;
@@ -21,6 +23,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
+@Tag(name = "Incidents")
 @RequestMapping("/api/v1/incidents")
 public class IncidentController {
 
@@ -41,6 +44,7 @@ public class IncidentController {
 
     // ── Pi-facing REST ingestion (when MQTT is unavailable) ──────────────────
     @PostMapping
+    @SecurityRequirement(name = "nodeToken")
     public ResponseEntity<?> ingestIncident(@RequestBody PiIncidentPayload payload) {
         try {
             Incident incident = ingestionService.ingestIncident(payload);
@@ -52,6 +56,7 @@ public class IncidentController {
 
     // Atomically persist a Telegram/operator test incident and its annotated image.
     @PostMapping(value = "/with-evidence", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @SecurityRequirement(name = "nodeToken")
     @PreAuthorize("hasAnyRole('DEVICE', 'NODE')")
     public ResponseEntity<?> ingestIncidentWithEvidence(
             @RequestPart("payload") PiIncidentPayload payload,
@@ -68,6 +73,7 @@ public class IncidentController {
 
     // ── Android/operator listing & detail ───────────────────────────────────
     @GetMapping
+    @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<PageDto<IncidentDto>> getIncidents(
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size,
@@ -80,12 +86,14 @@ public class IncidentController {
     }
 
     @GetMapping("/{id}")
+    @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<IncidentDto> getIncident(@PathVariable String id) {
         return ResponseEntity.ok(incidentService.getIncident(id));
     }
 
     // ── Human verification ───────────────────────────────────────────────────
     @PostMapping("/{id}/verify")
+    @SecurityRequirement(name = "bearerAuth")
     @PreAuthorize("hasAnyRole('ADMIN', 'OPERATOR')")
     public ResponseEntity<IncidentDto> verify(
             @PathVariable String id,
@@ -95,12 +103,14 @@ public class IncidentController {
     }
 
     @GetMapping("/{id}/events")
+    @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<List<AuditEventDto>> getIncidentEvents(@PathVariable String id) {
         return ResponseEntity.ok(incidentService.getIncidentEvents(id));
     }
 
     // ── Legacy state transitions (deprecated — use /verify) ──────────────────
     @PutMapping("/{id}/reject")
+    @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<?> reject(@PathVariable String id) {
         return incidentRepository.findById(id).map(incident -> {
             incident.state = IncidentState.REJECTED;
@@ -110,6 +120,7 @@ public class IncidentController {
     }
 
     @PutMapping("/{id}/escalate")
+    @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<?> escalate(@PathVariable String id) {
         return incidentRepository.findById(id).map(incident -> {
             incident.state = IncidentState.ESCALATED;
@@ -119,6 +130,7 @@ public class IncidentController {
     }
 
     @PutMapping("/{id}/resolve")
+    @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<?> resolve(@PathVariable String id) {
         return incidentRepository.findById(id).map(incident -> {
             incident.state = IncidentState.RESOLVED;
