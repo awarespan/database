@@ -1,5 +1,11 @@
 # SIP Backend API
 
+## Machine-readable contract
+
+The generated OpenAPI 3 contract is served at GET /v3/api-docs and requires an authenticated bearer token. Swagger UI is intentionally disabled. The schema is generated from the live Spring MVC controller mappings and DTOs; client code generation should consume this endpoint rather than inventing routes or response fields.
+
+The generated schema intentionally omits the video, audio, and thumbnail evidence routes because their storage/serving implementation is not available. Dataset export/statistics routes are also absent until the backend implements them.
+
 ## Base URL and authentication
 
 - Local: `http://localhost:8080/`

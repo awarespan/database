@@ -1,6 +1,9 @@
 package com.sip.backend.evidence;
 
 import com.sip.backend.dto.EvidenceDto;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.sip.backend.entity.Evidence;
 import com.sip.backend.incident.IncidentMapper;
 import org.springframework.core.io.Resource;
@@ -15,6 +18,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 
 @RestController
+@Tag(name = "Evidence")
 @RequestMapping("/api/v1/evidence")
 public class EvidenceController {
 
@@ -27,6 +31,7 @@ public class EvidenceController {
     }
 
     @PostMapping(value = "/{incidentId}/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @SecurityRequirement(name = "nodeToken")
     @PreAuthorize("hasAnyRole('DEVICE', 'NODE')")
     public ResponseEntity<EvidenceDto> uploadImage(
             @PathVariable String incidentId,
@@ -38,20 +43,24 @@ public class EvidenceController {
     }
 
     @GetMapping("/{incidentId}/image")
+    @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<Resource> getImage(@PathVariable String incidentId) {
         return evidenceService.getEvidenceMedia(incidentId, Evidence.EvidenceType.IMAGE);
     }
 
+    @Operation(hidden = true, description = "Not implemented: video evidence storage is not available yet.")
     @GetMapping("/{incidentId}/video")
     public ResponseEntity<Resource> getVideo(@PathVariable String incidentId) {
         return evidenceService.getEvidenceMedia(incidentId, Evidence.EvidenceType.VIDEO);
     }
 
+    @Operation(hidden = true, description = "Not implemented: audio evidence storage is not available yet.")
     @GetMapping("/{incidentId}/audio")
     public ResponseEntity<Resource> getAudio(@PathVariable String incidentId) {
         return evidenceService.getEvidenceMedia(incidentId, Evidence.EvidenceType.AUDIO);
     }
 
+    @Operation(hidden = true, description = "Not implemented: thumbnail generation/storage is not available yet.")
     @GetMapping("/{incidentId}/thumbnail")
     public ResponseEntity<Resource> getThumbnail(@PathVariable String incidentId) {
         return evidenceService.getEvidenceMedia(incidentId, Evidence.EvidenceType.THUMBNAIL);
