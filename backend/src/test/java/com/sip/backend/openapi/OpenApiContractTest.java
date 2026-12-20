@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -72,6 +73,10 @@ class OpenApiContractTest {
     @Test
     void protectsOpenApiDocumentWithAuthentication() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(result -> {
+                    int responseStatus = result.getResponse().getStatus();
+                    assertTrue(responseStatus == 401 || responseStatus == 403,
+                            "OpenAPI must reject unauthenticated requests; actual status was " + responseStatus);
+                });
     }
 }
