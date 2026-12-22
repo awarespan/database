@@ -12,4 +12,4 @@ WORKDIR /app
 COPY --from=builder /app/build/libs/sip-backend-0.1.0.jar app.jar
 ENV PORT=10000
 EXPOSE 10000
-ENTRYPOINT ["sh", "-c", "java -XX:+UseG1GC -Xmx512m -Dserver.port=${PORT} -jar app.jar"]
+ENTRYPOINT ["sh", "-c", "exec java -XX:+UseG1GC -XX:MaxRAMPercentage=65.0 -jar app.jar"]

@@ -179,3 +179,30 @@ curl https://your-backend.railway.app/actuator/health
 ### Flyway migration fails
 - Check `DATABASE_URL` is a valid JDBC URL (not the Neon management API key)
 - Ensure the database user has schema permissions
+## Production database configuration and probes
+
+The canonical connection setting is `DATABASE_URL`. Use a PostgreSQL URI
+(`postgresql://` or `postgres://`) or `jdbc:postgresql://`. A URI may include
+percent-encoded credentials. JDBC may include `user` and `password` as query
+parameters, or use the separate `DATABASE_USERNAME` and `DATABASE_PASSWORD`
+secret references. Production defaults to `sslmode=require`. Use
+`verify-full` when the provider and runtime trust store support it. Connection
+settings are private. Render automatically enables production validation.
+Other hosts should set `SPRING_PROFILES_ACTIVE=production`.
+
+Render's existing explicit `DB_HOST`, `DB_NAME`, `DB_QUERY`, `DB_USER`
+and `DB_PASSWORD` configuration is accepted for migration. Rotate existing
+credentials only with a coordinated rollout of the services that use them.
+Configure production `JWT_SECRET`, `DEVICE_API_KEY`, and
+`NODE_CREDENTIAL_SALT` via the host's secret store. Set `MQTT_ENABLED=false`
+when this installation uses only REST-based node connectivity. When enabled,
+MQTT health is included in readiness.
+
+- `/actuator/health/liveness`, `/`, and `/ping` check process liveness.
+- `/actuator/health/readiness`, `/health`, `/healthz`, and `/api/v1/health`
+  check readiness, including the database and enabled MQTT connectivity.
+- `/actuator/health` reports aggregate health. Production responses omit
+  dependency details. A failed readiness probe returns HTTP 503.
+
+Use `/actuator/health/readiness` for Render's HTTP health check after checking
+the database schema and verifying the deployed revision.
