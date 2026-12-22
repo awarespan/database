@@ -50,7 +50,7 @@ public class JwtHandshakeInterceptor implements HandshakeInterceptor {
     }
 
     private String browserToken(HttpHeaders headers) {
-        var protocols = headers.getOrEmpty(HttpHeaders.SEC_WEBSOCKET_PROTOCOL).stream()
+        var protocols = headers.getOrEmpty("Sec-WebSocket-Protocol").stream()
                 .flatMap(value -> Arrays.stream(value.split(",")))
                 .map(String::trim).toList();
         if (!protocols.contains(EVENTS_PROTOCOL)) {
