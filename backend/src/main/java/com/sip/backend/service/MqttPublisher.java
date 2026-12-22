@@ -62,7 +62,7 @@ public class MqttPublisher {
                 }
             });
             mqttClient.connect(connectOptions);
-            log.info("MQTT publisher connected to {} with clientId {}", brokerUrl, clientId);
+            log.info("MQTT publisher connected");
         } catch (MqttException e) {
             log.error("Failed to connect MQTT publisher: {}", e.getMessage());
             throw new RuntimeException("MQTT connection failed", e);
@@ -79,6 +79,10 @@ public class MqttPublisher {
                 log.warn("Error disconnecting MQTT publisher: {}", e.getMessage());
             }
         }
+    }
+
+    public boolean isConnected() {
+        return mqttClient != null && mqttClient.isConnected();
     }
 
     public void publishCommand(String nodeId, Command command) {
