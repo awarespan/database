@@ -34,21 +34,19 @@ public class BootstrapAdminRunner implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) {
-        System.out.println("[BootstrapAdminRunner] Starting — username='" + username + "', password length=" + password.length());
         if (username.isBlank() || password.isBlank()) {
             System.out.println("[BootstrapAdminRunner] SKIP: username or password is blank");
             return;
         }
         if (password.length() < 12) {
-            System.out.println("[BootstrapAdminRunner] SKIP: password too short (" + password.length() + " chars, need 12+)");
+            System.out.println("[BootstrapAdminRunner] SKIP: bootstrap password must have 12 or more characters");
             return;
         }
         if (users.existsByUsername(username)) {
-            System.out.println("[BootstrapAdminRunner] SKIP: user '" + username + "' already exists");
+            System.out.println("[BootstrapAdminRunner] SKIP: bootstrap administrator already exists");
             return;
         }
 
-        System.out.println("[BootstrapAdminRunner] Creating admin user: " + username);
         User admin = new User(UUID.randomUUID().toString(), username,
                 passwordEncoder.encode(password), User.Role.ADMIN);
         admin.enabled = true;

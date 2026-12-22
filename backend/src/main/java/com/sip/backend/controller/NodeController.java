@@ -12,6 +12,9 @@ import com.sip.backend.service.PiNodeService;
 import com.sip.backend.repository.NodeRepository;
 import com.sip.backend.service.NodeService;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -52,7 +55,12 @@ public class NodeController {
 
     @PostMapping("/{id}/heartbeat")
     @SecurityRequirement(name = "nodeToken")
-    public ResponseEntity<?> heartbeat(@PathVariable String id, @RequestBody NodeHeartbeatPayload payload) {
+    @PreAuthorize("hasAnyRole('DEVICE', 'NODE')")
+    public ResponseEntity<NodeHeartbeat> heartbeat(@PathVariable String id, @RequestBody NodeHeartbeatPayload payload,
+                                                     Authentication authentication) {
+        if (!id.equals(authentication.getName())) {
+            throw new AccessDeniedException("Heartbeat does not belong to the authenticated node");
+        }
         try {
             payload.setNodeId(id);
             NodeHeartbeat hb = nodeService.recordHeartbeat(id, payload);
@@ -64,6 +72,7 @@ public class NodeController {
 
     @PutMapping("/{id}/status")
     @SecurityRequirement(name = "bearerAuth")
+    @PreAuthorize("hasAnyRole('ADMIN', 'OPERATOR')")
     public ResponseEntity<?> updateStatus(@PathVariable String id, @RequestParam String status) {
         return nodeService.findById(id).map(node -> {
             try {

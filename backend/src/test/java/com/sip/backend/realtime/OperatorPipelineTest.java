@@ -2,9 +2,7 @@ package com.sip.backend.realtime;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.sip.backend.entity.Node;
 import com.sip.backend.entity.User;
-import com.sip.backend.repository.NodeRepository;
 import com.sip.backend.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,13 +31,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "spring.datasource.url=jdbc:h2:mem:operator-pipeline;DB_CLOSE_DELAY=-1;MODE=PostgreSQL",
-        "app.cors.allowed-origins=https://console.example.test"
+        "app.cors.allowed-origins=https://console.example.test",
+        "app.device-api-key=fixture-enrollment-key"
 })
 @ActiveProfiles("test")
 class OperatorPipelineTest {
     @LocalServerPort int port;
     @Autowired ObjectMapper json;
-    @Autowired NodeRepository nodes;
     @Autowired UserRepository users;
     @Autowired PasswordEncoder passwords;
 
@@ -47,17 +45,17 @@ class OperatorPipelineTest {
 
     @Test
     void commitsNodeEventsAndOperatorDecisionsAndDeliversBothToAuthenticatedClients() throws Exception {
-        String nodeId = "fixture-node-" + UUID.randomUUID();
         String operator = "fixture-user-" + UUID.randomUUID();
         String password = UUID.randomUUID().toString();
-        String deviceSecret = UUID.randomUUID().toString();
+        var enrollment = send("POST", "/api/v1/nodes/enroll", Map.of("installationId", UUID.randomUUID().toString()),
+                Map.of("X-API-Key", "fixture-enrollment-key"));
+        assertThat(enrollment.statusCode()).isEqualTo(200);
+        JsonNode node = json.readTree(enrollment.body());
+        String nodeId = node.path("nodeId").asText();
+        String deviceSecret = node.path("deviceSecret").asText();
+        assertThat(nodeId).isNotBlank();
+        assertThat(deviceSecret).isNotBlank();
 
-        Node node = new Node();
-        node.id = nodeId;
-        node.name = "Isolated operator integration fixture";
-        node.status = Node.NodeStatus.ONLINE;
-        node.deviceSecret = deviceSecret;
-        nodes.save(node);
         users.save(new User(operator, operator, passwords.encode(password), User.Role.OPERATOR));
         var login = send("POST", "/api/v1/auth/login", Map.of("username", operator, "password", password), Map.of());
         assertThat(login.statusCode()).isEqualTo(200);
@@ -82,6 +80,13 @@ class OperatorPipelineTest {
         try {
             assertThat(browser.getSubprotocol()).isEqualTo("awarespan.events.v1");
             var identity = Map.of("X-Node-Id", nodeId, "X-Device-Secret", deviceSecret);
+            var heartbeat = send("POST", "/api/v1/nodes/" + nodeId + "/heartbeat",
+                    Map.of("batteryLevel", 72, "queueDepth", 0), identity);
+            assertThat(heartbeat.statusCode()).isEqualTo(200);
+            JsonNode telemetry = json.readTree(heartbeat.body());
+            assertThat(telemetry.path("nodeId").asText()).isEqualTo(nodeId);
+            assertThat(telemetry.has("node")).isFalse();
+            assertThat(telemetry.has("deviceSecret")).isFalse();
             String incidentId = "fixture-incident-" + UUID.randomUUID();
             var payload = Map.of("incidentId", incidentId, "idempotencyKey", incidentId, "nodeId", nodeId,
                     "threatDescription", "Isolated acceptance fixture", "threatType", "WEAPON", "threatSeverity", "LOW");
@@ -135,9 +140,17 @@ class OperatorPipelineTest {
     }
 
     private void assertEvent(EventListener listener, String type, String id, String state) throws Exception {
-        String message = listener.messages.poll(8, TimeUnit.SECONDS);
-        assertNotNull(message, "Expected WebSocket event " + type);
-        JsonNode event = json.readTree(message);
+        JsonNode event = null;
+        for (int i = 0; i < 5; i++) {
+            String message = listener.messages.poll(2, TimeUnit.SECONDS);
+            if (message == null) break;
+            JsonNode candidate = json.readTree(message);
+            if (id.equals(candidate.path("payload").path("id").asText())) {
+                event = candidate;
+                break;
+            }
+        }
+        assertNotNull(event, "Expected WebSocket event " + type);
         assertThat(event.path("type").asText()).isEqualTo(type);
         assertThat(event.path("payload").path("id").asText()).isEqualTo(id);
         assertThat(event.path("payload").path("state").asText()).isEqualTo(state);

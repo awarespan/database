@@ -1,5 +1,6 @@
 package com.sip.backend.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.UUID;
@@ -55,6 +56,7 @@ public class NodeHeartbeat {
     public void setModelVersion(String modelVersion) { this.modelVersion = modelVersion; }
     public int getQueueDepth() { return queueDepth; }
     public void setQueueDepth(int queueDepth) { this.queueDepth = queueDepth; }
+    @JsonIgnore
     public Node getNode() { return node; }
     public void setNode(Node node) { this.node = node; }
 }
