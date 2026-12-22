@@ -30,6 +30,19 @@ class DatabaseEnvironmentTest {
     }
 
     @Test
+    void acceptsQuotedRenderValuesAndJdbcUriUserInfo() {
+        for (String url : new String[]{
+                " 'postgresql://operator:p%40ss@db.example.test/app?sslmode=require' ",
+                "\"jdbc:postgresql://operator:p%40ss@db.example.test/app?sslmode=require\""
+        }) {
+            assertThat(DatabaseEnvironment.parse(url, true, "", ""))
+                    .containsEntry("spring.datasource.url", "jdbc:postgresql://db.example.test/app")
+                    .containsEntry("spring.datasource.username", "operator")
+                    .containsEntry("spring.datasource.password", "p@ss");
+        }
+    }
+
+    @Test
     void rejectsMissingConfigurationOnRender() {
         var environment = new MockEnvironment().withProperty("RENDER", "true");
         assertThatThrownBy(() -> new DatabaseEnvironment().postProcessEnvironment(environment, null))

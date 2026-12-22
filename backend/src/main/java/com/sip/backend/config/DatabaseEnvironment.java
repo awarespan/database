@@ -57,10 +57,18 @@ public class DatabaseEnvironment implements EnvironmentPostProcessor, Ordered {
     }
 
     static Map<String, Object> parse(String value, boolean production, String username, String password) {
-        String url = value;
+        String url = value.strip();
+        if (url.length() >= 2 && ((url.startsWith("'") && url.endsWith("'"))
+                || (url.startsWith("\"") && url.endsWith("\"")))) {
+            url = url.substring(1, url.length() - 1).strip();
+        }
         try {
-            if (url.startsWith("postgres://") || url.startsWith("postgresql://")) {
-                URI uri = URI.create(url);
+            String candidate = url.startsWith(JDBC_PREFIX) ? url.substring("jdbc:".length()) : url;
+            int authorityEnd = candidate.indexOf('/', candidate.indexOf("://") + 3);
+            boolean hasUriUserInfo = authorityEnd >= 0 && candidate.substring(0, authorityEnd).contains("@");
+            if (!url.startsWith(JDBC_PREFIX) && (url.startsWith("postgres://") || url.startsWith("postgresql://"))
+                    || url.startsWith(JDBC_PREFIX) && hasUriUserInfo) {
+                URI uri = URI.create(candidate);
                 if (uri.getHost() == null || uri.getRawFragment() != null || uri.getRawPath().length() < 2) {
                     throw invalid(INVALID_URL);
                 }
