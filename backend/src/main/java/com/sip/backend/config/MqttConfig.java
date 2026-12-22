@@ -36,7 +36,7 @@ public class MqttConfig {
             options.setSSLProperties(sslProps);
         }
 
-        log.info("MQTT configured for broker: {} (TLS={})", props.getBrokerUrl(), props.isUseTls());
+        log.info("MQTT broker configured (TLS={})", props.isUseTls());
         return options;
     }
 }

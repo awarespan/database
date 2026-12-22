@@ -46,8 +46,8 @@ public class SecurityConfig {
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()
-                .requestMatchers("/actuator/health").permitAll()
-                .requestMatchers("/", "/health", "/healthz", "/ping").permitAll()
+                .requestMatchers("/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness").permitAll()
+                .requestMatchers("/", "/health", "/healthz", "/ping", "/api/v1/health").permitAll()
                 .requestMatchers("/ws/**").permitAll()
                 .requestMatchers("/api/v1/media/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/nodes/enroll", "/api/v1/nodes/*/heartbeat", "/api/v1/incidents", "/api/v1/incidents/with-evidence", "/api/v1/evidence/*/image").hasAnyRole("DEVICE", "NODE", "ADMIN", "OPERATOR")

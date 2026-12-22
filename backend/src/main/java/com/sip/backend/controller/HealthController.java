@@ -1,32 +1,38 @@
 package com.sip.backend.controller;
 
+import io.swagger.v3.oas.annotations.Hidden;
+import org.springframework.boot.actuate.health.HealthComponent;
+import org.springframework.boot.actuate.health.HealthEndpoint;
+import org.springframework.boot.actuate.health.Status;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
-/**
- * Simple health check controller for Render and debugging.
- * Serves /, /health, and /actuator/health without requiring auth.
- */
+@Hidden
 @RestController
 public class HealthController {
+    private final HealthEndpoint health;
 
-    /** Simple root health for debugging */
-    @GetMapping("/")
-    public Map<String, String> root() {
-        return Map.of("status", "ok", "service", "sip-backend");
+    public HealthController(HealthEndpoint health) {
+        this.health = health;
     }
 
-    /** Additional health alias */
-    @GetMapping("/health")
-    public Map<String, String> health() {
-        return Map.of("status", "ok", "service", "sip-backend");
+    @GetMapping({"/", "/ping"})
+    public ResponseEntity<Map<String, String>> liveness() {
+        return probe("liveness");
     }
 
-    /** Actuator health alias */
-    @GetMapping("/actuator/health")
-    public Map<String, String> actuatorHealth() {
-        return Map.of("status", "UP", "service", "sip-backend");
+    @GetMapping({"/health", "/healthz", "/api/v1/health"})
+    public ResponseEntity<Map<String, String>> readiness() {
+        return probe("readiness");
+    }
+
+    private ResponseEntity<Map<String, String>> probe(String group) {
+        HealthComponent result = health.healthForPath(group);
+        Status status = result == null ? Status.UNKNOWN : result.getStatus();
+        return ResponseEntity.status(Status.UP.equals(status) ? 200 : 503)
+                .body(Map.of("status", status.getCode(), "service", "sip-backend"));
     }
 }
