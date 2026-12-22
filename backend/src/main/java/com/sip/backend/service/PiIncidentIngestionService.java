@@ -80,6 +80,9 @@ public class PiIncidentIngestionService {
     @Transactional
     public Incident ingestIncidentWithEvidence(PiIncidentPayload payload, byte[] imageBytes,
                                                String mimeType, String authenticatedNodeId) {
+        if (!authenticatedNodeId.equals(payload.getNodeId())) {
+            throw new org.springframework.security.access.AccessDeniedException("Incident does not belong to the authenticated node");
+        }
         if (evidenceService == null) throw new IllegalStateException("Evidence storage is unavailable");
         Incident incident = persistIncident(payload);
         evidenceService.uploadImage(incident.id, imageBytes, mimeType, authenticatedNodeId);
@@ -93,13 +96,21 @@ public class PiIncidentIngestionService {
             Optional<Incident> existing = incidentRepository.findByIdempotencyKey(payload.getIdempotencyKey());
             if (existing.isPresent()) {
                 log.debug("Duplicate incident skipped via idempotency key: {}", payload.getIdempotencyKey());
-                return existing.get();
+                Incident persisted = existing.get();
+                if (!persisted.node.id.equals(payload.getNodeId())) {
+                    throw new org.springframework.security.access.AccessDeniedException("Incident does not belong to the authenticated node");
+                }
+                return persisted;
             }
         }
 
         // Validate or auto-register node
         Node node = nodeRepository.findById(payload.getNodeId())
                 .orElseThrow(() -> new IllegalArgumentException("Node is not enrolled: " + payload.getNodeId()));
+
+        if (payload.getIncidentId() != null && incidentRepository.existsById(payload.getIncidentId())) {
+            throw new IllegalStateException("Incident ID is already in use");
+        }
 
         int tier = payload.getTier() != null ? payload.getTier() : 0;
 
@@ -110,7 +121,7 @@ public class PiIncidentIngestionService {
 
         Incident incident = new Incident();
         incident.id = payload.getIncidentId() != null ? payload.getIncidentId() : UUID.randomUUID().toString();
-        incident.state = IncidentState.DETECTED;
+        incident.state = IncidentState.PENDING_VERIFICATION;
         incident.threatType = threatType;
         incident.threatSeverity = severity;
         incident.threatDescription = payload.getThreatDescription();

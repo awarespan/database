@@ -7,12 +7,9 @@ import com.sip.backend.entity.Incident;
 import com.sip.backend.entity.Incident.IncidentState;
 import com.sip.backend.incident.IncidentMapper;
 import com.sip.backend.incident.IncidentService;
-import com.sip.backend.repository.IncidentRepository;
+import org.springframework.security.access.AccessDeniedException;
 import com.sip.backend.service.PiIncidentIngestionService;
 import jakarta.validation.Valid;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -27,16 +24,13 @@ import java.util.List;
 @RequestMapping("/api/v1/incidents")
 public class IncidentController {
 
-    private final IncidentRepository incidentRepository;
     private final IncidentService incidentService;
     private final PiIncidentIngestionService ingestionService;
     private final IncidentMapper mapper;
 
-    public IncidentController(IncidentRepository incidentRepository,
-                              IncidentService incidentService,
+    public IncidentController(IncidentService incidentService,
                               PiIncidentIngestionService ingestionService,
                               IncidentMapper mapper) {
-        this.incidentRepository = incidentRepository;
         this.incidentService = incidentService;
         this.ingestionService = ingestionService;
         this.mapper = mapper;
@@ -45,7 +39,11 @@ public class IncidentController {
     // ── Pi-facing REST ingestion (when MQTT is unavailable) ──────────────────
     @PostMapping
     @SecurityRequirement(name = "nodeToken")
-    public ResponseEntity<?> ingestIncident(@RequestBody PiIncidentPayload payload) {
+    @PreAuthorize("hasAnyRole('DEVICE', 'NODE')")
+    public ResponseEntity<?> ingestIncident(@RequestBody PiIncidentPayload payload, Authentication auth) {
+        if (!auth.getName().equals(payload.getNodeId())) {
+            throw new AccessDeniedException("Incident does not belong to the authenticated node");
+        }
         try {
             Incident incident = ingestionService.ingestIncident(payload);
             return ResponseEntity.status(201).body(mapper.toDto(incident));
@@ -108,34 +106,26 @@ public class IncidentController {
         return ResponseEntity.ok(incidentService.getIncidentEvents(id));
     }
 
-    // ── Legacy state transitions (deprecated — use /verify) ──────────────────
     @PutMapping("/{id}/reject")
     @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<?> reject(@PathVariable String id) {
-        return incidentRepository.findById(id).map(incident -> {
-            incident.state = IncidentState.REJECTED;
-            incidentRepository.save(incident);
-            return ResponseEntity.ok(incident);
-        }).orElse(ResponseEntity.notFound().build());
+    @PreAuthorize("hasAnyRole('ADMIN', 'OPERATOR')")
+    public ResponseEntity<IncidentDto> reject(@PathVariable String id, Authentication auth) {
+        var request = new VerificationRequest();
+        request.label = "FALSE_POSITIVE";
+        return ResponseEntity.ok(incidentService.verify(id, request, auth.getName()));
     }
 
     @PutMapping("/{id}/escalate")
     @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<?> escalate(@PathVariable String id) {
-        return incidentRepository.findById(id).map(incident -> {
-            incident.state = IncidentState.ESCALATED;
-            incidentRepository.save(incident);
-            return ResponseEntity.ok(incident);
-        }).orElse(ResponseEntity.notFound().build());
+    @PreAuthorize("hasAnyRole('ADMIN', 'OPERATOR')")
+    public ResponseEntity<IncidentDto> escalate(@PathVariable String id, Authentication auth) {
+        return ResponseEntity.ok(incidentService.transition(id, IncidentState.ESCALATED, auth.getName()));
     }
 
     @PutMapping("/{id}/resolve")
     @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<?> resolve(@PathVariable String id) {
-        return incidentRepository.findById(id).map(incident -> {
-            incident.state = IncidentState.RESOLVED;
-            incidentRepository.save(incident);
-            return ResponseEntity.ok(incident);
-        }).orElse(ResponseEntity.notFound().build());
+    @PreAuthorize("hasAnyRole('ADMIN', 'OPERATOR')")
+    public ResponseEntity<IncidentDto> resolve(@PathVariable String id, Authentication auth) {
+        return ResponseEntity.ok(incidentService.transition(id, IncidentState.RESOLVED, auth.getName()));
     }
 }

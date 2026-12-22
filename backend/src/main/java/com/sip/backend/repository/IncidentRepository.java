@@ -7,6 +7,8 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.repository.query.Param;
 
 import java.time.OffsetDateTime;
@@ -60,6 +62,10 @@ public interface IncidentRepository extends JpaRepository<Incident, String>, Jpa
 
     @Query("SELECT i.state, COUNT(i) FROM Incident i GROUP BY i.state")
     List<Object[]> countByState();
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select i from Incident i where i.id = :id")
+    Optional<Incident> findForUpdate(@Param("id") String id);
 
     Optional<Incident> findByIdempotencyKey(String idempotencyKey);
 }

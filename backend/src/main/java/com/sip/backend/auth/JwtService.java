@@ -69,7 +69,7 @@ public class JwtService {
         return properties.getAccessTokenExpirySeconds();
     }
 
-    private Claims parseClaims(String token) {
+    Claims parseClaims(String token) {
         return Jwts.parser()
                 .verifyWith(secretKey)
                 .build()
