@@ -94,3 +94,11 @@ Errors include HTTP status, a stable code, a safe message, request path and requ
 The optional Telegram operator bot sends a classified photo test as one multipart request to `POST /api/v1/incidents/with-evidence`. The request contains a JSON `payload` part and an annotated JPEG `file` part. The backend verifies the per-node credential, verifies that the incident belongs to that node, persists incident metadata and image bytes in one transaction, then broadcasts `INCIDENT_NEW`. The threat description is explicitly prefixed `TEST — submitted through the Telegram bot; not a live sensor event.` No deterrence action is invoked for these test submissions. Android downloads the image through the authenticated `GET /api/v1/evidence/{incidentId}/image` endpoint.
 
 The backend enforces a 10 MB image limit and accepts JPEG, PNG, and WebP. Apply migration `V10__store_evidence_media_bytes.sql` before deploying this backend version. Video/audio storage remains unimplemented.
+
+Browser operators request WebSocket subprotocols `awarespan.events.v1` and
+`bearer.<access-token>` on `/ws/events`. The server selects only
+`awarespan.events.v1` and authenticates the bearer offer before upgrade.
+Configure the console's origin in `CORS_ALLOWED_ORIGINS`. Bearer headers
+continue to work for native clients. Clients reconnect after token rotation,
+and expired sessions receive no further incident data. Do not log the
+`Sec-WebSocket-Protocol` request header.

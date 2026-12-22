@@ -105,9 +105,10 @@ public class IncidentService {
 
     @Transactional
     public IncidentDto verify(String incidentId, VerificationRequest request, String annotatorId) {
-        Incident incident = findIncidentOrThrow(incidentId);
+        Incident incident = findForUpdate(incidentId);
 
-        if (incident.state != Incident.IncidentState.PENDING_VERIFICATION) {
+        if (incident.state != Incident.IncidentState.PENDING_VERIFICATION
+                && incident.state != Incident.IncidentState.DETECTED) {
             throw new IllegalStateException(
                 "Incident must be in PENDING_VERIFICATION state to verify; current: " + incident.state);
         }
@@ -133,6 +134,9 @@ public class IncidentService {
         annotation.confidence = request.confidence;
         annotationRepository.save(annotation);
 
+        if (incident.state == Incident.IncidentState.DETECTED) {
+            incident.state = Incident.IncidentState.PENDING_VERIFICATION;
+        }
         Incident.IncidentState newState = IncidentStateMachine.nextStateForVerification(label);
         IncidentStateMachine.validateTransition(incident.state, newState);
         incident.state = newState;
@@ -150,6 +154,26 @@ public class IncidentService {
         auditService.log("INCIDENT_VERIFIED", incident.id, annotatorId,
             "Label: " + label + ". Notes: " + request.notes);
 
+        return notifyAfterCommit(incident);
+    }
+
+    @Transactional
+    public IncidentDto transition(String id, Incident.IncidentState next, String operatorId) {
+        Incident incident = findForUpdate(id);
+        IncidentStateMachine.validateTransition(incident.state, next);
+        Incident.IncidentState previous = incident.state;
+        incident.state = next;
+        incidentRepository.save(incident);
+        auditService.log("INCIDENT_STATE_CHANGED", id, operatorId, previous.name() + " → " + next.name());
+        return notifyAfterCommit(incident);
+    }
+
+    private Incident findForUpdate(String id) {
+        return incidentRepository.findForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("INCIDENT_NOT_FOUND", "Incident not found: " + id));
+    }
+
+    private IncidentDto notifyAfterCommit(Incident incident) {
         // Prepare the response inside the transaction, but notify clients only after commit.
         // Otherwise a client could observe an update that later rolls back.
         IncidentDto response = enrichIncident(incident);

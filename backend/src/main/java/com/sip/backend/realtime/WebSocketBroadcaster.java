@@ -2,6 +2,9 @@ package com.sip.backend.realtime;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sip.backend.dto.IncidentDto;
+import com.sip.backend.auth.JwtHandshakeInterceptor;
+import org.springframework.web.socket.SubProtocolCapable;
+import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
@@ -9,16 +12,20 @@ import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
+import java.time.Instant;
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArraySet;
 
 @Component
-public class WebSocketBroadcaster extends TextWebSocketHandler {
+public class WebSocketBroadcaster extends TextWebSocketHandler implements SubProtocolCapable {
 
-    private final Set<WebSocketSession> sessions = new CopyOnWriteArraySet<>();
-    private final Map<String, WebSocketSession> authedSessions = new ConcurrentHashMap<>();
+    private final Map<String, WebSocketSession> sessions = new ConcurrentHashMap<>();
+
+    @Override
+    public List<String> getSubProtocols() {
+        return List.of(JwtHandshakeInterceptor.EVENTS_PROTOCOL);
+    }
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @PostConstruct
@@ -28,7 +35,7 @@ public class WebSocketBroadcaster extends TextWebSocketHandler {
 
     @PreDestroy
     public void destroy() {
-        sessions.forEach(s -> {
+        sessions.values().forEach(s -> {
             try { s.close(); } catch (Exception ignored) {}
         });
     }
@@ -41,9 +48,16 @@ public class WebSocketBroadcaster extends TextWebSocketHandler {
             return;
         }
         TextMessage message = new TextMessage(json);
-        for (WebSocketSession session : sessions) {
-            if (session.isOpen()) {
-                try { session.sendMessage(message); } catch (Exception ignored) {}
+        for (WebSocketSession session : sessions.values()) {
+            try {
+                Instant expiresAt = (Instant) session.getAttributes().get(JwtHandshakeInterceptor.EXPIRES_AT);
+                if (expiresAt == null || !Instant.now().isBefore(expiresAt)) {
+                    session.close(CloseStatus.POLICY_VIOLATION);
+                } else if (session.isOpen()) {
+                    session.sendMessage(message);
+                }
+            } catch (Exception ignored) {
+                sessions.remove(session.getId(), session);
             }
         }
     }
@@ -58,13 +72,12 @@ public class WebSocketBroadcaster extends TextWebSocketHandler {
 
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
-        sessions.add(session);
+        sessions.put(session.getId(), new ConcurrentWebSocketSessionDecorator(session, 5_000, 256 * 1024));
     }
 
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
-        sessions.remove(session);
-        authedSessions.values().removeIf(s -> s.equals(session));
+        sessions.remove(session.getId());
     }
 
     @Override
