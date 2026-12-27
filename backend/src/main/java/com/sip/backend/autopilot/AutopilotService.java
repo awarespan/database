@@ -79,6 +79,7 @@ public class AutopilotService {
         policy.alwaysEscalateTypes = toJson(dto.alwaysEscalateTypes);
         policy.neverAutonomousTypes = toJson(dto.neverAutonomousTypes);
         policy.syncState = AutopilotPolicy.SyncState.PENDING;
+        policy.lastSync = OffsetDateTime.now();
 
         policyRepository.save(policy);
         return toDto(policy);

@@ -78,6 +78,135 @@ public class EvidenceService {
         return evidenceRepository.save(evidence);
     }
 
+    public Evidence uploadVideo(String incidentId, byte[] bytes, String declaredMimeType, String nodeId) {
+        if (bytes == null || bytes.length == 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Video file is empty");
+        }
+        if (bytes.length > MAX_IMAGE_BYTES) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Video exceeds 10 MB limit");
+        }
+        Incident incident = incidentRepository.findById(incidentId)
+                .orElseThrow(() -> new ResourceNotFoundException("INCIDENT_NOT_FOUND", "Incident not found: " + incidentId));
+        if (incident.node == null || nodeId == null || !incident.node.id.equals(nodeId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Node may upload evidence only for its own incident");
+        }
+
+        String mimeType = detectMimeType(bytes);
+        if (mimeType == null) {
+            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Video must be MP4 format with valid MPEG fourcc signature");
+        }
+        if (declaredMimeType != null && !declaredMimeType.isBlank()
+                && !declaredMimeType.toLowerCase().startsWith("video/")) {
+            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Uploaded file is not a video");
+        }
+
+        String sha256 = sha256(bytes);
+        var existing = evidenceRepository.findFirstByIncidentIdAndTypeOrderByCreatedAtDesc(
+                incidentId, Evidence.EvidenceType.VIDEO);
+        if (existing.isPresent() && sha256.equals(existing.get().sha256)) {
+            return existing.get();
+        }
+
+        Evidence evidence = new Evidence();
+        evidence.id = UUID.randomUUID().toString();
+        evidence.incident = incident;
+        evidence.type = Evidence.EvidenceType.VIDEO;
+        evidence.storageKey = "postgres://evidence/" + evidence.id;
+        evidence.mimeType = mimeType;
+        evidence.sizeBytes = (long) bytes.length;
+        evidence.sha256 = sha256;
+        evidence.captureTimestamp = OffsetDateTime.now();
+        evidence.uploadStatus = Evidence.UploadStatus.UPLOADED;
+        evidence.mediaData = bytes.clone();
+        return evidenceRepository.save(evidence);
+    }
+
+    public Evidence uploadAudio(String incidentId, byte[] bytes, String declaredMimeType, String nodeId) {
+        if (bytes == null || bytes.length == 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Audio file is empty");
+        }
+        if (bytes.length > MAX_IMAGE_BYTES) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Audio exceeds 10 MB limit");
+        }
+        Incident incident = incidentRepository.findById(incidentId)
+                .orElseThrow(() -> new ResourceNotFoundException("INCIDENT_NOT_FOUND", "Incident not found: " + incidentId));
+        if (incident.node == null || nodeId == null || !incident.node.id.equals(nodeId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Node may upload evidence only for its own incident");
+        }
+
+        String mimeType = detectMimeType(bytes);
+        if (mimeType == null) {
+            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Audio must be WAV format with valid RIFF/WAVE signature");
+        }
+        if (declaredMimeType != null && !declaredMimeType.isBlank()
+                && !declaredMimeType.toLowerCase().startsWith("audio/")) {
+            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Uploaded file is not an audio");
+        }
+
+        String sha256 = sha256(bytes);
+        var existing = evidenceRepository.findFirstByIncidentIdAndTypeOrderByCreatedAtDesc(
+                incidentId, Evidence.EvidenceType.AUDIO);
+        if (existing.isPresent() && sha256.equals(existing.get().sha256)) {
+            return existing.get();
+        }
+
+        Evidence evidence = new Evidence();
+        evidence.id = UUID.randomUUID().toString();
+        evidence.incident = incident;
+        evidence.type = Evidence.EvidenceType.AUDIO;
+        evidence.storageKey = "postgres://evidence/" + evidence.id;
+        evidence.mimeType = mimeType;
+        evidence.sizeBytes = (long) bytes.length;
+        evidence.sha256 = sha256;
+        evidence.captureTimestamp = OffsetDateTime.now();
+        evidence.uploadStatus = Evidence.UploadStatus.UPLOADED;
+        evidence.mediaData = bytes.clone();
+        return evidenceRepository.save(evidence);
+    }
+
+    public Evidence uploadThumbnail(String incidentId, byte[] bytes, String declaredMimeType, String nodeId) {
+        if (bytes == null || bytes.length == 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Thumbnail file is empty");
+        }
+        if (bytes.length > MAX_IMAGE_BYTES) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Thumbnail exceeds 10 MB limit");
+        }
+        Incident incident = incidentRepository.findById(incidentId)
+                .orElseThrow(() -> new ResourceNotFoundException("INCIDENT_NOT_FOUND", "Incident not found: " + incidentId));
+        if (incident.node == null || nodeId == null || !incident.node.id.equals(nodeId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Node may upload evidence only for its own incident");
+        }
+
+        String mimeType = detectMimeType(bytes);
+        if (mimeType == null) {
+            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Thumbnail must be JPEG or PNG format");
+        }
+        if (declaredMimeType != null && !declaredMimeType.isBlank()
+                && !declaredMimeType.toLowerCase().startsWith("image/")) {
+            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Uploaded file is not an image");
+        }
+
+        String sha256 = sha256(bytes);
+        var existing = evidenceRepository.findFirstByIncidentIdAndTypeOrderByCreatedAtDesc(
+                incidentId, Evidence.EvidenceType.THUMBNAIL);
+        if (existing.isPresent() && sha256.equals(existing.get().sha256)) {
+            return existing.get();
+        }
+
+        Evidence evidence = new Evidence();
+        evidence.id = UUID.randomUUID().toString();
+        evidence.incident = incident;
+        evidence.type = Evidence.EvidenceType.THUMBNAIL;
+        evidence.storageKey = "postgres://evidence/" + evidence.id;
+        evidence.mimeType = mimeType;
+        evidence.sizeBytes = (long) bytes.length;
+        evidence.sha256 = sha256;
+        evidence.captureTimestamp = OffsetDateTime.now();
+        evidence.uploadStatus = Evidence.UploadStatus.UPLOADED;
+        evidence.mediaData = bytes.clone();
+        return evidenceRepository.save(evidence);
+    }
+
     @Transactional(readOnly = true)
     public java.util.List<Evidence> getEvidenceForIncident(String incidentId) {
         if (!incidentRepository.existsById(incidentId)) {
@@ -102,10 +231,13 @@ public class EvidenceService {
         } catch (Exception ignored) {
             mediaType = MediaType.APPLICATION_OCTET_STREAM;
         }
-        String extension = switch (mediaType.toString()) {
-            case "image/png" -> "png";
-            case "image/webp" -> "webp";
-            default -> "jpg";
+        String extension;
+        switch (type) {
+            case IMAGE -> extension = "jpg";
+            case VIDEO -> extension = "mp4";
+            case AUDIO -> extension = "wav";
+            case THUMBNAIL -> extension = "jpg";
+            default -> extension = "bin";
         };
         ByteArrayResource resource = new ByteArrayResource(evidence.mediaData);
         return ResponseEntity.ok()
@@ -122,6 +254,13 @@ public class EvidenceService {
         if (bytes.length >= 12 && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
                 && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P') return "image/webp";
         return null;
+        // Audio WAVE format
+        if (bytes.length >= 4 && (bytes[0] & 0xff) == 0x57 && (bytes[1] & 0xff) == 0x41 && (bytes[2] & 0xff) == 0x56 && (bytes[3] & 0xff) == 0x45) return "audio/wav";
+        // MP4 / MPEG fourcc
+        if (bytes.length >= 8 && bytes[0] == 0x00 && bytes[1] == 0x00 && bytes[2] == 0x00 && bytes[3] == 0x00
+                && bytes[4] == 0x66 && bytes[5] == 0x74 && bytes[6] == 0x79 && bytes[7] == 0x70) return "video/mp4";
+        return null;
+    }
     }
 
     private String sha256(byte[] bytes) {

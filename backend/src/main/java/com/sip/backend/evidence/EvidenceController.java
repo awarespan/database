@@ -42,25 +42,58 @@ public class EvidenceController {
         return ResponseEntity.status(HttpStatus.CREATED).body(mapper.toEvidenceDto(evidence));
     }
 
+    @PostMapping(value = "/{incidentId}/video", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @SecurityRequirement(name = "nodeToken")
+    @PreAuthorize("hasAnyRole('DEVICE', 'NODE')")
+    public ResponseEntity<EvidenceDto> uploadVideo(
+            @PathVariable String incidentId,
+            @RequestPart("file") MultipartFile file,
+            Authentication authentication) throws IOException {
+        Evidence evidence = evidenceService.uploadVideo(
+                incidentId, file.getBytes(), file.getContentType(), authentication.getName());
+        return ResponseEntity.status(HttpStatus.CREATED).body(mapper.toEvidenceDto(evidence));
+    }
+
+    @PostMapping(value = "/{incidentId}/audio", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @SecurityRequirement(name = "nodeToken")
+    @PreAuthorize("hasAnyRole('DEVICE', 'NODE')")
+    public ResponseEntity<EvidenceDto> uploadAudio(
+            @PathVariable String incidentId,
+            @RequestPart("file") MultipartFile file,
+            Authentication authentication) throws IOException {
+        Evidence evidence = evidenceService.uploadAudio(
+                incidentId, file.getBytes(), file.getContentType(), authentication.getName());
+        return ResponseEntity.status(HttpStatus.CREATED).body(mapper.toEvidenceDto(evidence));
+    }
+
+    @PostMapping(value = "/{incidentId}/thumbnail", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @SecurityRequirement(name = "nodeToken")
+    @PreAuthorize("hasAnyRole('DEVICE', 'NODE')")
+    public ResponseEntity<EvidenceDto> uploadThumbnail(
+            @PathVariable String incidentId,
+            @RequestPart("file") MultipartFile file,
+            Authentication authentication) throws IOException {
+        Evidence evidence = evidenceService.uploadThumbnail(
+                incidentId, file.getBytes(), file.getContentType(), authentication.getName());
+        return ResponseEntity.status(HttpStatus.CREATED).body(mapper.toEvidenceDto(evidence));
+    }
+
     @GetMapping("/{incidentId}/image")
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<Resource> getImage(@PathVariable String incidentId) {
         return evidenceService.getEvidenceMedia(incidentId, Evidence.EvidenceType.IMAGE);
     }
 
-    @Operation(hidden = true, description = "Not implemented: video evidence storage is not available yet.")
     @GetMapping("/{incidentId}/video")
     public ResponseEntity<Resource> getVideo(@PathVariable String incidentId) {
         return evidenceService.getEvidenceMedia(incidentId, Evidence.EvidenceType.VIDEO);
     }
 
-    @Operation(hidden = true, description = "Not implemented: audio evidence storage is not available yet.")
     @GetMapping("/{incidentId}/audio")
     public ResponseEntity<Resource> getAudio(@PathVariable String incidentId) {
         return evidenceService.getEvidenceMedia(incidentId, Evidence.EvidenceType.AUDIO);
     }
 
-    @Operation(hidden = true, description = "Not implemented: thumbnail generation/storage is not available yet.")
     @GetMapping("/{incidentId}/thumbnail")
     public ResponseEntity<Resource> getThumbnail(@PathVariable String incidentId) {
         return evidenceService.getEvidenceMedia(incidentId, Evidence.EvidenceType.THUMBNAIL);
