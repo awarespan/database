@@ -19,6 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.security.MessageDigest;
 import java.time.OffsetDateTime;
 import java.util.HexFormat;
+import java.util.Locale;
 import java.util.UUID;
 
 @Service
@@ -48,12 +49,10 @@ public class EvidenceService {
         }
 
         String mimeType = detectMimeType(bytes);
-        if (mimeType == null) {
+        if (mimeType == null || !mimeType.startsWith("image/")) {
             throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Only JPEG, PNG, and WebP images are accepted");
         }
-        if (declaredMimeType != null && !declaredMimeType.isBlank()
-                && !declaredMimeType.equalsIgnoreCase("application/octet-stream")
-                && !declaredMimeType.toLowerCase().startsWith("image/")) {
+        if (!declaredMimeTypeCompatible(declaredMimeType, "image/")) {
             throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Uploaded file is not an image");
         }
 
@@ -78,6 +77,7 @@ public class EvidenceService {
         return evidenceRepository.save(evidence);
     }
 
+    @Transactional
     public Evidence uploadVideo(String incidentId, byte[] bytes, String declaredMimeType, String nodeId) {
         if (bytes == null || bytes.length == 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Video file is empty");
@@ -92,11 +92,10 @@ public class EvidenceService {
         }
 
         String mimeType = detectMimeType(bytes);
-        if (mimeType == null) {
-            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Video must be MP4 format with valid MPEG fourcc signature");
+        if (mimeType == null || !mimeType.startsWith("video/")) {
+            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Video must be MP4 format with a valid ftyp box");
         }
-        if (declaredMimeType != null && !declaredMimeType.isBlank()
-                && !declaredMimeType.toLowerCase().startsWith("video/")) {
+        if (!declaredMimeTypeCompatible(declaredMimeType, "video/")) {
             throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Uploaded file is not a video");
         }
 
@@ -121,6 +120,7 @@ public class EvidenceService {
         return evidenceRepository.save(evidence);
     }
 
+    @Transactional
     public Evidence uploadAudio(String incidentId, byte[] bytes, String declaredMimeType, String nodeId) {
         if (bytes == null || bytes.length == 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Audio file is empty");
@@ -135,12 +135,11 @@ public class EvidenceService {
         }
 
         String mimeType = detectMimeType(bytes);
-        if (mimeType == null) {
-            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Audio must be WAV format with valid RIFF/WAVE signature");
+        if (mimeType == null || !mimeType.startsWith("audio/")) {
+            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Audio must be WAV format with a valid RIFF/WAVE signature");
         }
-        if (declaredMimeType != null && !declaredMimeType.isBlank()
-                && !declaredMimeType.toLowerCase().startsWith("audio/")) {
-            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Uploaded file is not an audio");
+        if (!declaredMimeTypeCompatible(declaredMimeType, "audio/")) {
+            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Uploaded file is not audio");
         }
 
         String sha256 = sha256(bytes);
@@ -164,6 +163,7 @@ public class EvidenceService {
         return evidenceRepository.save(evidence);
     }
 
+    @Transactional
     public Evidence uploadThumbnail(String incidentId, byte[] bytes, String declaredMimeType, String nodeId) {
         if (bytes == null || bytes.length == 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Thumbnail file is empty");
@@ -178,11 +178,10 @@ public class EvidenceService {
         }
 
         String mimeType = detectMimeType(bytes);
-        if (mimeType == null) {
-            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Thumbnail must be JPEG or PNG format");
+        if (mimeType == null || !mimeType.startsWith("image/")) {
+            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Thumbnail must be an image");
         }
-        if (declaredMimeType != null && !declaredMimeType.isBlank()
-                && !declaredMimeType.toLowerCase().startsWith("image/")) {
+        if (!declaredMimeTypeCompatible(declaredMimeType, "image/")) {
             throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Uploaded file is not an image");
         }
 
@@ -249,18 +248,23 @@ public class EvidenceService {
     }
 
     private String detectMimeType(byte[] bytes) {
+        if (bytes == null) return null;
         if (bytes.length >= 3 && (bytes[0] & 0xff) == 0xff && (bytes[1] & 0xff) == 0xd8 && (bytes[2] & 0xff) == 0xff) return "image/jpeg";
         if (bytes.length >= 8 && (bytes[0] & 0xff) == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4e && bytes[3] == 0x47) return "image/png";
         if (bytes.length >= 12 && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
                 && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P') return "image/webp";
-        return null;
-        // Audio WAVE format
-        if (bytes.length >= 4 && (bytes[0] & 0xff) == 0x57 && (bytes[1] & 0xff) == 0x41 && (bytes[2] & 0xff) == 0x56 && (bytes[3] & 0xff) == 0x45) return "audio/wav";
-        // MP4 / MPEG fourcc
-        if (bytes.length >= 8 && bytes[0] == 0x00 && bytes[1] == 0x00 && bytes[2] == 0x00 && bytes[3] == 0x00
-                && bytes[4] == 0x66 && bytes[5] == 0x74 && bytes[6] == 0x79 && bytes[7] == 0x70) return "video/mp4";
+        if (bytes.length >= 12 && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
+                && bytes[8] == 'W' && bytes[9] == 'A' && bytes[10] == 'V' && bytes[11] == 'E') return "audio/wav";
+        if (bytes.length >= 16 && bytes[4] == 'f' && bytes[5] == 't' && bytes[6] == 'y' && bytes[7] == 'p') return "video/mp4";
         return null;
     }
+
+    private boolean declaredMimeTypeCompatible(String declaredMimeType, String expectedPrefix) {
+        if (declaredMimeType == null || declaredMimeType.isBlank()
+                || declaredMimeType.equalsIgnoreCase("application/octet-stream")) {
+            return true;
+        }
+        return declaredMimeType.toLowerCase(Locale.ROOT).startsWith(expectedPrefix);
     }
 
     private String sha256(byte[] bytes) {

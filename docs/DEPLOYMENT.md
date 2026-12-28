@@ -205,4 +205,10 @@ MQTT health is included in readiness.
   dependency details. A failed readiness probe returns HTTP 503.
 
 Use `/actuator/health/readiness` for Render's HTTP health check after checking
-the database schema and verifying the deployed revision.
+the database schema and verifying the deployed revision. Do not use the aggregate
+`/actuator/health` endpoint as the Render health check: it can include optional
+integrations that are not required for the REST-only node path. The Render
+blueprint defaults `MQTT_ENABLED=false`; enable MQTT only when a secured broker
+and node credential provisioning have been configured. Set
+`CORS_ALLOWED_ORIGINS` to the actual deployed web-dashboard origin in the host
+secret/environment settings rather than relying on the retired Vercel example.

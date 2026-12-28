@@ -85,16 +85,19 @@ public class EvidenceController {
     }
 
     @GetMapping("/{incidentId}/video")
+    @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<Resource> getVideo(@PathVariable String incidentId) {
         return evidenceService.getEvidenceMedia(incidentId, Evidence.EvidenceType.VIDEO);
     }
 
     @GetMapping("/{incidentId}/audio")
+    @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<Resource> getAudio(@PathVariable String incidentId) {
         return evidenceService.getEvidenceMedia(incidentId, Evidence.EvidenceType.AUDIO);
     }
 
     @GetMapping("/{incidentId}/thumbnail")
+    @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<Resource> getThumbnail(@PathVariable String incidentId) {
         return evidenceService.getEvidenceMedia(incidentId, Evidence.EvidenceType.THUMBNAIL);
     }
