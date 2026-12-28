@@ -43,6 +43,8 @@ class OpenApiContractTest {
                 .andExpect(jsonPath("$.paths['/api/v1/dashboard'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/dashboard'].get.security[0].bearerAuth").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/incidents'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/incidents/sync'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/incidents/sync'].get.security[0].bearerAuth").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/incidents/{id}/verify'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/nodes'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/nodes'].get.security[0].bearerAuth").exists())

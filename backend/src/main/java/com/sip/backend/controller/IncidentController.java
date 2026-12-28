@@ -83,6 +83,14 @@ public class IncidentController {
         return ResponseEntity.ok(incidentService.getIncidents(page, size, state, threatType, nodeId, from, to));
     }
 
+    @GetMapping("/sync")
+    @SecurityRequirement(name = "bearerAuth")
+    public ResponseEntity<IncidentSyncPageDto> syncIncidents(
+            @RequestParam(required = false) String cursor,
+            @RequestParam(required = false) Integer limit) {
+        return ResponseEntity.ok(incidentService.getIncidentSyncPage(cursor, limit));
+    }
+
     @GetMapping("/{id}")
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<IncidentDto> getIncident(@PathVariable String id) {
