@@ -1,9 +1,9 @@
 -- V8: Seed admin user directly via Flyway (fallback if BootstrapAdminRunner fails)
 -- This migration runs AFTER all schema migrations and ensures at least one admin exists.
--- Password: S1pGuardian2026!
+-- Legacy bootstrap password redacted; V11 retires the unchanged seeded account.
 -- BCrypt cost: 12 (matches SecurityConfig.passwordEncoder)
 --
--- Generated with: bcrypt.hashSync('S1pGuardian2026!', 12)
+-- Legacy bcrypt seed is retained only for migration compatibility; do not reuse it.
 
 INSERT INTO users (id, username, password_hash, role, enabled, created_at, updated_at)
 VALUES (

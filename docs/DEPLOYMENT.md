@@ -88,6 +88,8 @@ fly ips show
 
 ## Database migrations
 
+Security note: the historical V8 migration contains a literal bootstrap password in source comments. Treat that credential as compromised and do not reuse it. The literal remains in Git history; changing backend environment variables does not make it private. Use a new unique bootstrap password.
+
 The current production application configuration has Flyway auto-execution disabled. Apply migrations V9, V10, and `backend/src/main/resources/db/migration/V11__secure_node_provisioning_and_remove_legacy_admin_seed.sql` to PostgreSQL before deploying this revision. V11 adds the one-time node-token table and hashed device-secret column. It also removes only the unchanged legacy seeded administrator row; if that account's password was changed, it is preserved. Set the bootstrap username and a new unique password in the backend's private environment before restarting if the unchanged legacy row is removed. The `BootstrapAdminRunner` creates the administrator from those backend-only variables. Remove both bootstrap variables after successful creation. Never configure a shared `DEVICE_API_KEY`: new nodes are enrolled using short-lived tokens issued to authenticated ADMIN/OPERATOR users.
 
 ## Environment Setup Checklist
