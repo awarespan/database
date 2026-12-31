@@ -52,13 +52,12 @@ cat > ~/edge-ai/.env << 'EOF'
 # MQTT — public HiveMQ broker (no auth needed to start)
 MQTT_BROKER_URL=tcp://broker.hivemq.com:1883
 
-# Backend URL (set after deploying backend)
-BACKEND_API_URL=https://your-backend.railway.app
-BACKEND_API_KEY=your-device-api-key
+# Backend URL
+BACKEND_API_URL=https://your-backend.example
 
-# Pi identity (must match what's registered in the backend)
-# PI_NODE_ID is assigned by the backend during enrollment; do not set it manually.
-# PI_DEVICE_SECRET is issued by the backend during enrollment; do not set it manually.
+# First boot only: one-time token created by an authenticated backend operator.
+PI_ENROLLMENT_TOKEN=one-time-provisioning-token
+# PI_NODE_ID and PI_DEVICE_SECRET are assigned by the backend and persisted after enrollment.
 
 # Telegram (optional)
 BOT_TOKEN=your-telegram-bot-token
@@ -66,21 +65,19 @@ PRIMARY_CHAT_ID=your-chat-id
 EOF
 ```
 
-### 4. Register the node in the backend
+### 4. Enroll the node once
 
-```bash
-curl -X POST https://your-backend.com/api/v1/nodes \
-  -H "Content-Type: application/json" \
-  -H "X-API-Key: your-device-api-key" \
-  -d '{
-    "id": "sip-pi-001",
-    "name": "Living Room Pi",
-    "status": "ONLINE",
-    "latitude": 40.7128,
-    "longitude": -74.0060,
-    "firmwareVersion": "1.0.0"
-  }'
+On first boot, the Pi generates a persistent installation UUID and logs it as `installationId=...`; this UUID is an identifier, not a secret. An authenticated ADMIN or OPERATOR requests a provisioning token from `POST /api/v1/nodes/enrollment-tokens` using their bearer JWT and a JSON body containing that exact `installationId`:
+
+```http
+POST /api/v1/nodes/enrollment-tokens
+Authorization: Bearer <operator-access-token>
+Content-Type: application/json
+
+{"installationId":"<pi-installation-uuid>"}
 ```
+
+The backend returns a 256-bit token that expires after 15 minutes; it is displayed only once and bound to that installation UUID. Supply it to the Pi as `PI_ENROLLMENT_TOKEN` through its private environment file, then restart the runtime. The Pi calls `POST /api/v1/nodes/enroll` with the same installation UUID and the `X-Node-Provisioning-Token` header. The backend consumes the token once, assigns the public node ID/name, and returns a unique per-node device secret. The Pi stores that secret locally with mode `0600` and clears the one-time provisioning token. A token issued for one installation cannot enroll another. Do not reuse provisioning tokens or copy them into images/repositories.
 
 ### 5. Install the systemd service
 
@@ -217,14 +214,14 @@ echo ".env" >> ~/.gitignore_global
 ```
 ### Authentication and detection persistence
 
-The node must send `X-Node-Id` and `X-Device-Secret` matching a node already registered in the backend, or send the configured global `X-API-Key` as a bootstrap credential. The Pi installer does not register nodes automatically. Register the node before first REST delivery, or configure the global device API key on both sides. Keep the device secret and API key out of source control.
+First-time enrollment requires a short-lived, single-use provisioning token issued by an authenticated backend operator. After enrollment, each node authenticates routine traffic with its own `X-Node-Id` and `X-Device-Secret`. The backend stores only a hash of newly issued device secrets; the raw secret is returned once. Existing nodes retain compatibility with their previously issued credentials until re-provisioned. Unknown node IDs are never auto-registered.
 
 Each Pi incident includes a `detections` array containing the individual model labels and confidence values. The backend stores the combined labels in `detection_results.predicted_class` and the original array in `detection_results.raw_scores`; Android receives the incident and any response events through `/api/v1/incidents` and the `INCIDENT_NEW` WebSocket event. The Pi's MQTT client waits for the backend application ACK (sent after ingestion returns) before treating the incident as delivered, then falls back to REST if no ACK arrives.
 
 
 ## Backend-owned node enrollment
 
-Before deploying this backend version, apply `backend/src/main/resources/db/migration/V9__backend_owned_node_enrollment.sql` to the production database. Nodes enroll with `POST /api/v1/nodes/enroll` using the global `DEVICE_API_KEY` and a persistent, locally generated installation UUID. The backend returns the public `nodeId`, display `name`, and a random per-node `deviceSecret`. The node persists those returned values; it never chooses its public ID or display name. Subsequent heartbeat and incident requests authenticate with `X-Node-Id` and `X-Device-Secret`, not the global API key. Unknown node IDs are rejected rather than auto-registered.
+Before deploying this backend version, apply migrations V9, V10, and `V11__secure_node_provisioning_and_remove_legacy_admin_seed.sql` to the production database while the backend is stopped. V11 creates the one-time provisioning-token table, adds hashed node credentials, and removes only the unchanged legacy seeded administrator account. Configure the backend bootstrap username/password before restarting if that unchanged legacy account was present; the runner creates the admin from backend environment variables. After creation, remove both bootstrap variables. Authenticated operators issue short-lived one-time node tokens through `POST /api/v1/nodes/enrollment-tokens`; nodes consume them through `POST /api/v1/nodes/enroll`. The backend assigns node IDs/names and returns a unique per-node secret once. Subsequent node traffic uses `X-Node-Id` and `X-Device-Secret`.
 
 
 ### Annotated evidence uploads

@@ -10,7 +10,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-
 import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -18,45 +17,57 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class NodeEnrollmentTest {
+    private static final String INSTALLATION = "123e4567-e89b-12d3-a456-426614174000";
     @Mock NodeRepository nodes;
     @Mock NodeHeartbeatRepository heartbeats;
+    @Mock NodeEnrollmentTokenService enrollmentTokens;
     @InjectMocks NodeService service;
 
     @Test
-    void backendAssignsNodeIdNameAndDeviceSecret() {
-        when(nodes.findByInstallationId("123e4567-e89b-12d3-a456-426614174000"))
-                .thenReturn(Optional.empty());
+    void backendAssignsIdentityAndReturnsCredentialOnceWhilePersistingOnlyHash() {
+        when(enrollmentTokens.consume("one-time-token", INSTALLATION)).thenReturn(true);
+        when(nodes.findByInstallationId(INSTALLATION)).thenReturn(Optional.empty());
         when(nodes.save(any(Node.class))).thenAnswer(invocation -> invocation.getArgument(0));
         NodeEnrollmentRequest request = new NodeEnrollmentRequest();
-        request.setInstallationId("123e4567-e89b-12d3-a456-426614174000");
-
-        NodeEnrollmentResponse response = service.enroll(request);
-
+        request.setInstallationId(INSTALLATION);
+        NodeEnrollmentResponse response = service.enroll(request, "one-time-token");
         assertTrue(response.nodeId.startsWith("node-"));
         assertTrue(response.name.startsWith("AWARESPAN Edge Node "));
         assertEquals(64, response.deviceSecret.length());
         assertEquals("UNKNOWN", response.status);
-        verify(nodes).save(any(Node.class));
+        verify(nodes).save(argThat(node -> node.deviceSecret == null && node.deviceSecretHash != null
+                && node.deviceSecretHash.length() == 64));
     }
 
     @Test
-    void enrollmentIsIdempotentForSameInstallation() {
+    void invalidOrReusedProvisioningTokenCannotEnrollNode() {
+        when(enrollmentTokens.consume("bad-token", INSTALLATION)).thenReturn(false);
+        NodeEnrollmentRequest request = new NodeEnrollmentRequest();
+        request.setInstallationId(INSTALLATION);
+        assertThrows(org.springframework.security.authentication.BadCredentialsException.class,
+                () -> service.enroll(request, "bad-token"));
+        verifyNoInteractions(nodes);
+    }
+
+    @Test
+    void reEnrollmentWithNewTokenRotatesCredentialForSameInstallation() {
         Node existing = new Node();
         existing.id = "node-server-issued";
         existing.name = "AWARESPAN Edge Node server";
-        existing.installationId = "123e4567-e89b-12d3-a456-426614174000";
-        existing.deviceSecret = "a".repeat(64);
+        existing.installationId = INSTALLATION;
+        existing.deviceSecret = "legacy-secret";
         existing.status = Node.NodeStatus.ONLINE;
-        when(nodes.findByInstallationId(existing.installationId)).thenReturn(Optional.of(existing));
+        when(enrollmentTokens.consume("replacement-token", INSTALLATION)).thenReturn(true);
+        when(nodes.findByInstallationId(INSTALLATION)).thenReturn(Optional.of(existing));
+        when(nodes.save(any(Node.class))).thenAnswer(invocation -> invocation.getArgument(0));
         NodeEnrollmentRequest request = new NodeEnrollmentRequest();
-        request.setInstallationId(existing.installationId);
-
-        NodeEnrollmentResponse response = service.enroll(request);
-
+        request.setInstallationId(INSTALLATION);
+        NodeEnrollmentResponse response = service.enroll(request, "replacement-token");
         assertEquals(existing.id, response.nodeId);
         assertEquals(existing.name, response.name);
-        assertEquals(existing.deviceSecret, response.deviceSecret);
-        verify(nodes, never()).save(any(Node.class));
+        assertNotEquals("legacy-secret", response.deviceSecret);
+        assertNull(existing.deviceSecret);
+        assertNotNull(existing.deviceSecretHash);
     }
 
     @Test

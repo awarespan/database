@@ -17,10 +17,10 @@ public class OpenApiConfiguration {
                         .type(SecurityScheme.Type.HTTP)
                         .scheme("bearer")
                         .bearerFormat("JWT"))
-                .addSecuritySchemes("enrollmentApiKey", new SecurityScheme()
+                .addSecuritySchemes("nodeProvisioningToken", new SecurityScheme()
                         .type(SecurityScheme.Type.APIKEY)
                         .in(SecurityScheme.In.HEADER)
-                        .name("X-API-Key"))
+                        .name("X-Node-Provisioning-Token"))
                 .addSecuritySchemes("nodeId", new SecurityScheme()
                         .type(SecurityScheme.Type.APIKEY)
                         .in(SecurityScheme.In.HEADER)
@@ -40,8 +40,8 @@ public class OpenApiConfiguration {
                         .version("0.1.0")
                         .description("Machine-readable contract generated from Spring Boot controllers and DTOs. "
                                 + "The backend is authoritative for persisted data and lifecycle validation. "
-                                + "Protected endpoints use bearer JWT; node enrollment and telemetry use the "
-                                + "documented per-node credential headers."))
+                                + "Protected endpoints use bearer JWT; first-time node enrollment uses a short-lived "
+                                + "installation-bound provisioning token, and routine node telemetry uses per-node credentials."))
                 .components(components);
     }
 }

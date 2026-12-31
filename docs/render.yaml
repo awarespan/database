@@ -1,7 +1,5 @@
-# Render deployment configuration for SIP Backend
-# Place this file in database/backend/render.yaml
-# Then: render blueprint create
-
+# Render deployment configuration for the AWARESPAN Spring Boot backend.
+# This is a reference blueprint; current production settings remain in Render.
 services:
   - name: sip-backend
     runtime: docker
@@ -14,14 +12,14 @@ services:
         sync: false
       - key: JWT_SECRET
         sync: false
-      - key: DEVICE_API_KEY
+      - key: NODE_CREDENTIAL_SALT
         sync: false
       - key: MQTT_ENABLED
         value: "false"
       - key: CORS_ALLOWED_ORIGINS
         sync: false
       - key: SIP_BOOTSTRAP_ADMIN_USERNAME
-        value: admin
+        sync: false
       - key: SIP_BOOTSTRAP_ADMIN_PASSWORD
         sync: false
       - key: JAVA_OPTS

@@ -13,11 +13,10 @@ railway login
 railway init
 railway add --variable DATABASE_URL "$DATABASE_URL"
 railway add --variable JWT_SECRET "$JWT_SECRET"
-railway add --variable DEVICE_API_KEY "$DEVICE_API_KEY"
 railway add --variable MQTT_BROKER_URL "$MQTT_BROKER_URL"
-railway add --variable CORS_ALLOWED_ORIGINS "https://kev-ai-device.vercel.app"
-railway add --variable SIP_BOOTSTRAP_ADMIN_USERNAME "admin"
-railway add --variable SIP_BOOTSTRAP_ADMIN_PASSWORD "your-secure-password"
+railway add --variable CORS_ALLOWED_ORIGINS "https://dashboard.awarespan.bchbenjamin.in"
+railway add --variable SIP_BOOTSTRAP_ADMIN_USERNAME "$SIP_BOOTSTRAP_ADMIN_USERNAME"
+railway add --variable SIP_BOOTSTRAP_ADMIN_PASSWORD "$SIP_BOOTSTRAP_ADMIN_PASSWORD"
 
 # Deploy
 railway up --detach
@@ -39,12 +38,14 @@ services:
         sync: false
       - key: JWT_SECRET
         sync: false
-      - key: DEVICE_API_KEY
+      - key: SIP_BOOTSTRAP_ADMIN_USERNAME
+        sync: false
+      - key: SIP_BOOTSTRAP_ADMIN_PASSWORD
         sync: false
       - key: MQTT_BROKER_URL
         value: "tcp://broker.hivemq.com:1883"
       - key: CORS_ALLOWED_ORIGINS
-        value: "https://kev-ai-device.vercel.app"
+        value: "https://dashboard.awarespan.bchbenjamin.in"
       - key: JAVA_OPTS
         value: "-Xmx512m"
 ```
@@ -77,32 +78,37 @@ cd database/backend
 fly launch --no-deploy
 fly secrets set DATABASE_URL="$DATABASE_URL"
 fly secrets set JWT_SECRET="$JWT_SECRET"
-fly secrets set DEVICE_API_KEY="$DEVICE_API_KEY"
+fly secrets set SIP_BOOTSTRAP_ADMIN_USERNAME="$SIP_BOOTSTRAP_ADMIN_USERNAME"
+fly secrets set SIP_BOOTSTRAP_ADMIN_PASSWORD="$SIP_BOOTSTRAP_ADMIN_PASSWORD"
 fly secrets set MQTT_BROKER_URL="tcp://broker.hivemq.com:1883"
-fly secrets set CORS_ALLOWED_ORIGINS="https://kev-ai-device.vercel.app"
+fly secrets set CORS_ALLOWED_ORIGINS="https://dashboard.awarespan.bchbenjamin.in"
 fly deploy
 fly ips show
 ```
 
 ## Database migrations
 
-The current production application configuration has Flyway auto-execution disabled. Apply the versioned SQL migration to the target PostgreSQL database before deploying backend code that depends on it. For the Telegram annotated-image path, apply `backend/src/main/resources/db/migration/V10__store_evidence_media_bytes.sql` (adds `evidence.media_data BYTEA`) using the database provider SQL editor or an authenticated `psql` session. Verify the column exists before deploying the backend revision. Do not rely on the Java entity alone to alter a production schema.
+Security note: the historical V8 migration contains a literal bootstrap password in source comments. Treat that credential as compromised and do not reuse it. The literal remains in Git history; changing backend environment variables does not make it private. Use a new unique bootstrap password.
+
+The current production application configuration has Flyway auto-execution disabled. Apply migrations V9, V10, and `backend/src/main/resources/db/migration/V11__secure_node_provisioning_and_remove_legacy_admin_seed.sql` to PostgreSQL before deploying this revision. V11 adds the one-time node-token table and hashed device-secret column. It also removes only the unchanged legacy seeded administrator row; if that account's password was changed, it is preserved. Set the bootstrap username and a new unique password in the backend's private environment before restarting if the unchanged legacy row is removed. The `BootstrapAdminRunner` creates the administrator from those backend-only variables. Remove both bootstrap variables after successful creation. Never configure a shared `DEVICE_API_KEY`: new nodes are enrolled using short-lived tokens issued to authenticated ADMIN/OPERATOR users.
 
 ## Environment Setup Checklist
 
 ### Backend (.env)
 
 ```bash
-# Generate secrets
+# Generate backend-only secrets
 export JWT_SECRET=$(openssl rand -hex 32)
-export DEVICE_API_KEY=$(openssl rand -hex 32)
 export NODE_CREDENTIAL_SALT=$(openssl rand -hex 16)
+# Bootstrap admin credentials are supplied only to the backend secret store.
+export SIP_BOOTSTRAP_ADMIN_USERNAME="your-admin-username"
+export SIP_BOOTSTRAP_ADMIN_PASSWORD="use-a-new-unique-password"
 
 # Database (Neon)
 export DATABASE_URL="jdbc:postgresql://ep-xxx.neon.tech/neondb?user=your-user&password=your-pass&sslmode=require"
 
-# CORS (your Vercel domain)
-export CORS_ALLOWED_ORIGINS="https://kev-ai-device.vercel.app"
+# CORS (your Cloudflare Pages dashboard domain)
+export CORS_ALLOWED_ORIGINS="https://dashboard.awarespan.bchbenjamin.in"
 
 # MQTT (public HiveMQ broker — no auth)
 export MQTT_BROKER_URL="tcp://broker.hivemq.com:1883"
@@ -112,10 +118,10 @@ export MQTT_BROKER_URL="tcp://broker.hivemq.com:1883"
 
 ```bash
 export MQTT_BROKER_URL="tcp://broker.hivemq.com:1883"
-export BACKEND_API_URL="https://your-backend.railway.app"   # After deploy
-export BACKEND_API_KEY="<same DEVICE_API_KEY as backend>"
-export PI_NODE_ID="sip-pi-001"
-export PI_DEVICE_SECRET=$(openssl rand -hex 32)
+export BACKEND_API_URL="https://your-backend.example"   # After deploy
+# First boot only: paste a short-lived token issued by an authenticated operator.
+export PI_ENROLLMENT_TOKEN="<one-time-node-provisioning-token>"
+# PI_NODE_ID and PI_DEVICE_SECRET are returned by the backend and persisted by the node.
 ```
 
 ## Domain & HTTPS
@@ -144,9 +150,9 @@ For HiveMQ Cloud:
 
 ## Vercel Frontend
 
-Update `CORS_ALLOWED_ORIGINS` to include your Vercel domain:
+Update `CORS_ALLOWED_ORIGINS` to include your Cloudflare Pages dashboard domain:
 ```
-CORS_ALLOWED_ORIGINS=https://kev-ai-device.vercel.app
+CORS_ALLOWED_ORIGINS=https://dashboard.awarespan.bchbenjamin.in
 ```
 
 The backend REST API URL for the Android app:
@@ -173,7 +179,7 @@ curl https://your-backend.railway.app/actuator/health
 - HiveMQ Cloud requires username/password if auth is enabled
 
 ### CORS errors in browser
-- Verify `CORS_ALLOWED_ORIGINS` includes `https://kev-ai-device.vercel.app`
+- Verify `CORS_ALLOWED_ORIGINS` includes `https://dashboard.awarespan.bchbenjamin.in`
 - Check no trailing spaces in the env var
 
 ### Flyway migration fails
@@ -193,8 +199,7 @@ Other hosts should set `SPRING_PROFILES_ACTIVE=production`.
 Render's existing explicit `DB_HOST`, `DB_NAME`, `DB_QUERY`, `DB_USER`
 and `DB_PASSWORD` configuration is accepted for migration. Rotate existing
 credentials only with a coordinated rollout of the services that use them.
-Configure production `JWT_SECRET`, `DEVICE_API_KEY`, and
-`NODE_CREDENTIAL_SALT` via the host's secret store. Set `MQTT_ENABLED=false`
+Configure production `JWT_SECRET`, `NODE_CREDENTIAL_SALT`, and (for first administrator creation only) `SIP_BOOTSTRAP_ADMIN_USERNAME` plus `SIP_BOOTSTRAP_ADMIN_PASSWORD` via the backend host's secret store. Remove both bootstrap variables after the first administrator has been created. Node enrollment no longer uses a shared deployment API key. Set `MQTT_ENABLED=false`
 when this installation uses only REST-based node connectivity. When enabled,
 MQTT health is included in readiness.
 

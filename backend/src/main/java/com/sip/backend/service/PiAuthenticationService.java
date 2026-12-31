@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
+import java.util.HexFormat;
 import java.util.Optional;
 
 @Service
@@ -68,11 +69,17 @@ public class PiAuthenticationService {
         Optional<Node> nodeOpt = nodeRepository.findById(nodeId);
         if (nodeOpt.isEmpty()) return false;
         Node node = nodeOpt.get();
+        if (node.deviceSecretHash != null && !node.deviceSecretHash.isBlank()) {
+            try {
+                String presentedHash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                        .digest(rawSecret.getBytes(StandardCharsets.UTF_8)));
+                return MessageDigest.isEqual(node.deviceSecretHash.getBytes(StandardCharsets.UTF_8),
+                        presentedHash.getBytes(StandardCharsets.UTF_8));
+            } catch (NoSuchAlgorithmException e) { return false; }
+        }
         String storedSecret = node.deviceSecret;
         if (storedSecret == null || storedSecret.isBlank()) return false;
-        return MessageDigest.isEqual(
-                storedSecret.getBytes(StandardCharsets.UTF_8),
-                rawSecret.getBytes(StandardCharsets.UTF_8)
-        );
+        return MessageDigest.isEqual(storedSecret.getBytes(StandardCharsets.UTF_8),
+                rawSecret.getBytes(StandardCharsets.UTF_8));
     }
 }
