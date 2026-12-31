@@ -25,6 +25,18 @@ public interface IncidentRepository extends JpaRepository<Incident, String>, Jpa
 
     Page<Incident> findByThreatTypeOrderByCreatedAtDesc(Incident.ThreatType threatType, Pageable pageable);
 
+    /** Initial mobile snapshot: newest incidents only, so first install does not replay all history. */
+    @Query("SELECT i FROM Incident i ORDER BY i.updatedAt DESC, i.id DESC")
+    List<Incident> findLatestForSync(Pageable pageable);
+
+    /** Keyset pagination for Android catch-up; updatedAt captures both new and changed incidents. */
+    @Query("SELECT i FROM Incident i WHERE (:cursorUpdatedAt IS NULL OR i.updatedAt > :cursorUpdatedAt " +
+            "OR (i.updatedAt = :cursorUpdatedAt AND (:cursorId IS NULL OR i.id > :cursorId))) " +
+            "ORDER BY i.updatedAt ASC, i.id ASC")
+    List<Incident> findAfterSyncCursor(@Param("cursorUpdatedAt") OffsetDateTime cursorUpdatedAt,
+                                       @Param("cursorId") String cursorId,
+                                       Pageable pageable);
+
     default Page<Incident> search(
         Incident.IncidentState state,
         String nodeId,

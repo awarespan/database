@@ -45,6 +45,8 @@ class OpenApiContractTest {
                 .andExpect(jsonPath("$.paths['/api/v1/dashboard'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/dashboard'].get.security[0].bearerAuth").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/incidents'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/incidents/sync'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/incidents/sync'].get.security[0].bearerAuth").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/incidents/{id}/verify'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/nodes'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/nodes'].get.security[0].bearerAuth").exists())
@@ -52,6 +54,12 @@ class OpenApiContractTest {
                 .andExpect(jsonPath("$.paths['/api/v1/autopilot/policy'].get.security[0].bearerAuth").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/evidence/{incidentId}/image'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/evidence/{incidentId}/image'].get.security[0].bearerAuth").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/evidence/{incidentId}/video'].get.security[0].bearerAuth").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/evidence/{incidentId}/video'].post.security[0].nodeToken").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/evidence/{incidentId}/audio'].get.security[0].bearerAuth").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/evidence/{incidentId}/audio'].post.security[0].nodeToken").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/evidence/{incidentId}/thumbnail'].get.security[0].bearerAuth").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/evidence/{incidentId}/thumbnail'].post.security[0].nodeToken").exists())
                 .andExpect(jsonPath("$.components.schemas.DashboardDto").exists())
                 .andExpect(jsonPath("$.components.securitySchemes.bearerAuth").exists())
                 .andExpect(jsonPath("$.components.securitySchemes.nodeProvisioningToken").exists())
@@ -62,12 +70,12 @@ class OpenApiContractTest {
 
     @Test
     @WithMockUser(roles = "ADMIN")
-    void doesNotAdvertiseUnimplementedOrNonexistentRoutes() throws Exception {
+    void advertisesImplementedEvidenceRoutesAndOmitsUnimplementedDatasetRoutes() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.paths['/api/v1/evidence/{incidentId}/video']").doesNotExist())
-                .andExpect(jsonPath("$.paths['/api/v1/evidence/{incidentId}/audio']").doesNotExist())
-                .andExpect(jsonPath("$.paths['/api/v1/evidence/{incidentId}/thumbnail']").doesNotExist())
+                .andExpect(jsonPath("$.paths['/api/v1/evidence/{incidentId}/video'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/evidence/{incidentId}/audio'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/evidence/{incidentId}/thumbnail'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/dataset/stats']").doesNotExist())
                 .andExpect(jsonPath("$.paths['/api/v1/dataset/export']").doesNotExist());
     }

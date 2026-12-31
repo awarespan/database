@@ -28,7 +28,7 @@ cd database/backend
 
 # Copy and fill in environment
 cp .env.example .env
-# Edit .env with your DATABASE_URL, JWT_SECRET, DEVICE_API_KEY
+# Edit .env with DATABASE_URL, JWT_SECRET, NODE_CREDENTIAL_SALT and optional bootstrap-admin variables
 
 # Build
 ./gradlew bootJar
@@ -39,6 +39,8 @@ java -jar build/libs/sip-backend-0.1.0.jar
 
 The backend runs on port **8080** by default.
 
+New Pi installations use a short-lived, installation-bound enrollment token issued by an authenticated ADMIN/OPERATOR through the node enrollment-token API. The backend returns a unique per-node secret once. Do not configure a shared `DEVICE_API_KEY` or `BACKEND_API_KEY`; see [PI_INTEGRATION.md](docs/PI_INTEGRATION.md).
+
 ## Environment Variables
 
 ### Required
@@ -47,7 +49,7 @@ The backend runs on port **8080** by default.
 |----------|-------------|
 | `DATABASE_URL` | JDBC PostgreSQL URL — e.g. `jdbc:postgresql://host/db?user=user&password=pass&sslmode=require` |
 | `JWT_SECRET` | JWT signing key — min 32 chars. Generate: `openssl rand -hex 32` |
-| `DEVICE_API_KEY` | API key for Pi devices — generate: `openssl rand -hex 32` |
+| `NODE_CREDENTIAL_SALT` | Private salt for hashing per-node device credentials |
 
 ### Optional
 
@@ -56,7 +58,7 @@ The backend runs on port **8080** by default.
 | `SERVER_PORT` | `8080` | HTTP port |
 | `JWT_ACCESS_EXPIRY` | `900` | Access token TTL (seconds) |
 | `JWT_REFRESH_EXPIRY` | `604800` | Refresh token TTL (seconds) |
-| `MQTT_ENABLED` | `true` | Enable MQTT subscriber/publisher |
+| `MQTT_ENABLED` | `false` | Enable MQTT subscriber/publisher |
 | `MQTT_BROKER_URL` | `tcp://localhost:1883` | MQTT broker URL |
 | `MQTT_USERNAME` | `` | MQTT username |
 | `MQTT_PASSWORD` | `` | MQTT password |

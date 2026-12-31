@@ -98,6 +98,54 @@ public class IncidentService {
     }
 
     @Transactional(readOnly = true)
+    public IncidentSyncPageDto getIncidentSyncPage(String cursor, Integer limit) {
+        int pageSize = limit != null ? limit : 100;
+        if (pageSize < 1 || pageSize > 200) {
+            throw new IllegalArgumentException("limit must be between 1 and 200");
+        }
+
+        IncidentSyncCursorCodec.Cursor decoded = IncidentSyncCursorCodec.decode(cursor);
+        List<Incident> page;
+        boolean hasMore;
+        String nextCursor;
+        if (decoded == null) {
+            // First install gets a bounded recent snapshot; older history is not replayed as alerts.
+            page = incidentRepository.findLatestForSync(PageRequest.of(0, pageSize));
+            hasMore = false;
+            // The bootstrap list is ordered newest-first; its first row is the snapshot high-water mark.
+            // The next delta starts strictly after this (updatedAt, id) pair, avoiding replay of the snapshot.
+            nextCursor = page.isEmpty()
+                    ? IncidentSyncCursorCodec.encode(OffsetDateTime.now().minusSeconds(2), "")
+                    : IncidentSyncCursorCodec.encode(page.get(0).updatedAt, page.get(0).id);
+        } else {
+            List<Incident> fetched = incidentRepository.findAfterSyncCursor(
+                    decoded.updatedAt(), decoded.id(), PageRequest.of(0, pageSize + 1));
+            hasMore = fetched.size() > pageSize;
+            page = hasMore ? fetched.subList(0, pageSize) : fetched;
+            nextCursor = page.isEmpty() ? cursor :
+                    IncidentSyncCursorCodec.encode(page.get(page.size() - 1).updatedAt,
+                            page.get(page.size() - 1).id);
+        }
+
+        List<String> incidentIds = page.stream().map(incident -> incident.id).toList();
+        Map<String, List<ResponseEventDto>> responseEventsByIncident = new HashMap<>();
+        if (!incidentIds.isEmpty()) {
+            responseEventRepository.findByIncidentIdsOrderByTimestampDesc(incidentIds).forEach(responseEvent -> {
+                String incidentId = responseEvent.incident.id;
+                responseEventsByIncident.computeIfAbsent(incidentId, ignored -> new ArrayList<>())
+                        .add(mapper.toResponseEventDto(responseEvent));
+            });
+        }
+        List<IncidentDto> dtos = page.stream().map(incident -> {
+            IncidentDto dto = mapper.toDto(incident);
+            dto.responseEvents = responseEventsByIncident.getOrDefault(dto.id, List.of());
+            return dto;
+        }).toList();
+
+        return new IncidentSyncPageDto(dtos, nextCursor, hasMore);
+    }
+
+    @Transactional(readOnly = true)
     public IncidentDto getIncident(String id) {
         Incident incident = findIncidentOrThrow(id);
         return enrichIncident(incident);

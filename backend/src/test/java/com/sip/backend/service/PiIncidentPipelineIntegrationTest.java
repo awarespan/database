@@ -1,6 +1,9 @@
 package com.sip.backend.service;
 
 import com.sip.backend.dto.IncidentDto;
+import com.sip.backend.dto.IncidentSyncPageDto;
+import com.sip.backend.entity.Incident;
+import com.sip.backend.incident.IncidentSyncCursorCodec;
 import com.sip.backend.dto.PiIncidentPayload;
 import com.sip.backend.entity.Node;
 import com.sip.backend.incident.IncidentService;
@@ -14,12 +17,15 @@ import com.sip.backend.repository.ResponseEventRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.Sort;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -80,6 +86,82 @@ class PiIncidentPipelineIntegrationTest {
         assertTrue(androidDto.responseEvents.get(0).result.contains("STARTED"));
         assertTrue(androidDto.responseEvents.get(0).result.contains("987Hz"));
     }
+    @Test
+    void cursorSyncPagesIncidentsWithoutRepeatingAndIncludesLaterUpdates() throws Exception {
+        Node node = new Node();
+        node.id = "cursor-sync-node";
+        node.name = "Cursor sync node";
+        node.status = Node.NodeStatus.ONLINE;
+        node.deviceSecret = "integration-secret";
+        nodeRepository.save(node);
+
+        IncidentSyncPageDto bootstrap = incidentService.getIncidentSyncPage(null, 2);
+        assertTrue(bootstrap.items.size() <= 2);
+        assertFalse(bootstrap.hasMore);
+        assertNotNull(bootstrap.nextCursor);
+
+        // Continue from the exact high-water mark returned by bootstrap, including an empty database.
+        String startCursor = bootstrap.nextCursor;
+        Thread.sleep(5);
+
+        for (int i = 1; i <= 3; i++) {
+            PiIncidentPayload payload = new PiIncidentPayload();
+            String id = "cursor-sync-incident-" + i;
+            payload.setIncidentId(id);
+            payload.setIdempotencyKey(id);
+            payload.setNodeId(node.id);
+            payload.setDetectionTime(Instant.parse("2026-12-01T00:00:0" + i + "Z"));
+            payload.setThreatType("WEAPON");
+            payload.setThreatSeverity("HIGH");
+            payload.setThreatDescription("Cursor sync test " + i);
+            payload.setConfidence(0.91);
+            payload.setModelVersion("cursor-sync-test:1");
+            payload.setTier(1);
+            payload.setDetectionDomain("WEAPON");
+            payload.setDetections(List.of(Map.of("label", "gun", "confidence", 0.91)));
+            ingestionService.ingestIncident(payload);
+        }
+
+        IncidentSyncPageDto first = incidentService.getIncidentSyncPage(startCursor, 2);
+        assertEquals(2, first.items.size());
+        assertTrue(first.hasMore);
+        assertNotNull(first.nextCursor);
+
+        // Other committed integration fixtures may have a newer timestamp than the bootstrap
+        // high-water mark. Validate keyset pagination by the contract, not a fixed page count.
+        Set<String> syncedIds = new HashSet<>();
+        first.items.forEach(item -> assertTrue(syncedIds.add(item.id),
+                "duplicate incident on first page: " + item.id));
+        String finalCursor = first.nextCursor;
+        boolean hasMore = first.hasMore;
+        int pageCount = 1;
+        while (hasMore && pageCount < 20) {
+            IncidentSyncPageDto next = incidentService.getIncidentSyncPage(finalCursor, 2);
+            assertFalse(next.items.isEmpty(), "hasMore was true but the next page was empty");
+            for (IncidentDto item : next.items) {
+                assertTrue(syncedIds.add(item.id), "incident repeated across cursor pages: " + item.id);
+            }
+            assertNotNull(next.nextCursor);
+            finalCursor = next.nextCursor;
+            hasMore = next.hasMore;
+            pageCount++;
+        }
+        assertFalse(hasMore, "cursor pagination did not terminate within the safety bound");
+        assertTrue(syncedIds.containsAll(Set.of(
+                "cursor-sync-incident-1",
+                "cursor-sync-incident-2",
+                "cursor-sync-incident-3")),
+                "cursor pages omitted one or more inserted incidents: " + syncedIds);
+
+        Incident changed = incidentRepository.findById("cursor-sync-incident-1").orElseThrow();
+        changed.threatDescription = "Updated after the previous cursor";
+        incidentRepository.saveAndFlush(changed);
+
+        IncidentSyncPageDto updatePage = incidentService.getIncidentSyncPage(finalCursor, 2);
+        assertTrue(updatePage.items.stream().anyMatch(item ->
+                "cursor-sync-incident-1".equals(item.id)));
+    }
+
     @Test
     void telegramTestIncidentStoresAnnotatedImageAndReturnsAndroidEvidenceUrl() {
         Node node = new Node();

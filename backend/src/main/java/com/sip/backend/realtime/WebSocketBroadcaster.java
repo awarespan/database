@@ -53,7 +53,19 @@ public class WebSocketBroadcaster extends TextWebSocketHandler implements SubPro
                 Instant expiresAt = (Instant) session.getAttributes().get(JwtHandshakeInterceptor.EXPIRES_AT);
                 if (expiresAt == null || !Instant.now().isBefore(expiresAt)) {
                     session.close(CloseStatus.POLICY_VIOLATION);
-                } else if (session.isOpen()) {
+                    continue;
+                }
+                // Per-client authorisation: check user role for event access
+                String userRole = (String) session.getAttributes().get("role");
+                String userId = (String) session.getAttributes().get("userId");
+                boolean authorised = false;
+                if ("ADMIN".equals(userRole)) {
+                    authorised = true;
+                } else if ("OPERATOR".equals(userRole) && userId != null) {
+                    // Operators receive all events; node scoping is handled at the API level
+                    authorised = true;
+                }
+                if (authorised && session.isOpen()) {
                     session.sendMessage(message);
                 }
             } catch (Exception ignored) {

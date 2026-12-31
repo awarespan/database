@@ -7,9 +7,11 @@ import com.sip.backend.repository.AutopilotPolicyRepository;
 import com.sip.backend.repository.NodeRepository;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.OffsetDateTime;
+import java.util.List;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import java.util.List;
 
 @Service
 public class AutopilotService {
@@ -79,6 +81,7 @@ public class AutopilotService {
         policy.alwaysEscalateTypes = toJson(dto.alwaysEscalateTypes);
         policy.neverAutonomousTypes = toJson(dto.neverAutonomousTypes);
         policy.syncState = AutopilotPolicy.SyncState.PENDING;
+        policy.lastSync = OffsetDateTime.now();
 
         policyRepository.save(policy);
         return toDto(policy);

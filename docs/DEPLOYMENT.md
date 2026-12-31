@@ -14,7 +14,7 @@ railway init
 railway add --variable DATABASE_URL "$DATABASE_URL"
 railway add --variable JWT_SECRET "$JWT_SECRET"
 railway add --variable MQTT_BROKER_URL "$MQTT_BROKER_URL"
-railway add --variable CORS_ALLOWED_ORIGINS "https://kev-ai-device.vercel.app"
+railway add --variable CORS_ALLOWED_ORIGINS "https://dashboard.awarespan.bchbenjamin.in"
 railway add --variable SIP_BOOTSTRAP_ADMIN_USERNAME "$SIP_BOOTSTRAP_ADMIN_USERNAME"
 railway add --variable SIP_BOOTSTRAP_ADMIN_PASSWORD "$SIP_BOOTSTRAP_ADMIN_PASSWORD"
 
@@ -45,7 +45,7 @@ services:
       - key: MQTT_BROKER_URL
         value: "tcp://broker.hivemq.com:1883"
       - key: CORS_ALLOWED_ORIGINS
-        value: "https://kev-ai-device.vercel.app"
+        value: "https://dashboard.awarespan.bchbenjamin.in"
       - key: JAVA_OPTS
         value: "-Xmx512m"
 ```
@@ -81,7 +81,7 @@ fly secrets set JWT_SECRET="$JWT_SECRET"
 fly secrets set SIP_BOOTSTRAP_ADMIN_USERNAME="$SIP_BOOTSTRAP_ADMIN_USERNAME"
 fly secrets set SIP_BOOTSTRAP_ADMIN_PASSWORD="$SIP_BOOTSTRAP_ADMIN_PASSWORD"
 fly secrets set MQTT_BROKER_URL="tcp://broker.hivemq.com:1883"
-fly secrets set CORS_ALLOWED_ORIGINS="https://kev-ai-device.vercel.app"
+fly secrets set CORS_ALLOWED_ORIGINS="https://dashboard.awarespan.bchbenjamin.in"
 fly deploy
 fly ips show
 ```
@@ -107,8 +107,8 @@ export SIP_BOOTSTRAP_ADMIN_PASSWORD="use-a-new-unique-password"
 # Database (Neon)
 export DATABASE_URL="jdbc:postgresql://ep-xxx.neon.tech/neondb?user=your-user&password=your-pass&sslmode=require"
 
-# CORS (your Vercel domain)
-export CORS_ALLOWED_ORIGINS="https://kev-ai-device.vercel.app"
+# CORS (your Cloudflare Pages dashboard domain)
+export CORS_ALLOWED_ORIGINS="https://dashboard.awarespan.bchbenjamin.in"
 
 # MQTT (public HiveMQ broker — no auth)
 export MQTT_BROKER_URL="tcp://broker.hivemq.com:1883"
@@ -150,9 +150,9 @@ For HiveMQ Cloud:
 
 ## Vercel Frontend
 
-Update `CORS_ALLOWED_ORIGINS` to include your Vercel domain:
+Update `CORS_ALLOWED_ORIGINS` to include your Cloudflare Pages dashboard domain:
 ```
-CORS_ALLOWED_ORIGINS=https://kev-ai-device.vercel.app
+CORS_ALLOWED_ORIGINS=https://dashboard.awarespan.bchbenjamin.in
 ```
 
 The backend REST API URL for the Android app:
@@ -179,7 +179,7 @@ curl https://your-backend.railway.app/actuator/health
 - HiveMQ Cloud requires username/password if auth is enabled
 
 ### CORS errors in browser
-- Verify `CORS_ALLOWED_ORIGINS` includes `https://kev-ai-device.vercel.app`
+- Verify `CORS_ALLOWED_ORIGINS` includes `https://dashboard.awarespan.bchbenjamin.in`
 - Check no trailing spaces in the env var
 
 ### Flyway migration fails
@@ -210,4 +210,10 @@ MQTT health is included in readiness.
   dependency details. A failed readiness probe returns HTTP 503.
 
 Use `/actuator/health/readiness` for Render's HTTP health check after checking
-the database schema and verifying the deployed revision.
+the database schema and verifying the deployed revision. Do not use the aggregate
+`/actuator/health` endpoint as the Render health check: it can include optional
+integrations that are not required for the REST-only node path. The Render
+blueprint defaults `MQTT_ENABLED=false`; enable MQTT only when a secured broker
+and node credential provisioning have been configured. Set
+`CORS_ALLOWED_ORIGINS` to the actual deployed web-dashboard origin in the host
+secret/environment settings rather than relying on the retired Vercel example.
