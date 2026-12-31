@@ -24,6 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -125,18 +127,37 @@ class PiIncidentPipelineIntegrationTest {
         assertTrue(first.hasMore);
         assertNotNull(first.nextCursor);
 
-        IncidentSyncPageDto second = incidentService.getIncidentSyncPage(first.nextCursor, 2);
-        assertEquals(1, second.items.size());
-        assertFalse(second.hasMore);
-        assertNotNull(second.nextCursor);
-        assertNotEquals(first.items.get(0).id, second.items.get(0).id);
-        assertNotEquals(first.items.get(1).id, second.items.get(0).id);
+        // Other committed integration fixtures may have a newer timestamp than the bootstrap
+        // high-water mark. Validate keyset pagination by the contract, not a fixed page count.
+        Set<String> syncedIds = new HashSet<>();
+        first.items.forEach(item -> assertTrue(syncedIds.add(item.id),
+                "duplicate incident on first page: " + item.id));
+        String finalCursor = first.nextCursor;
+        boolean hasMore = first.hasMore;
+        int pageCount = 1;
+        while (hasMore && pageCount < 20) {
+            IncidentSyncPageDto next = incidentService.getIncidentSyncPage(finalCursor, 2);
+            assertFalse(next.items.isEmpty(), "hasMore was true but the next page was empty");
+            for (IncidentDto item : next.items) {
+                assertTrue(syncedIds.add(item.id), "incident repeated across cursor pages: " + item.id);
+            }
+            assertNotNull(next.nextCursor);
+            finalCursor = next.nextCursor;
+            hasMore = next.hasMore;
+            pageCount++;
+        }
+        assertFalse(hasMore, "cursor pagination did not terminate within the safety bound");
+        assertTrue(syncedIds.containsAll(Set.of(
+                "cursor-sync-incident-1",
+                "cursor-sync-incident-2",
+                "cursor-sync-incident-3")),
+                "cursor pages omitted one or more inserted incidents: " + syncedIds);
 
         Incident changed = incidentRepository.findById("cursor-sync-incident-1").orElseThrow();
         changed.threatDescription = "Updated after the previous cursor";
         incidentRepository.saveAndFlush(changed);
 
-        IncidentSyncPageDto updatePage = incidentService.getIncidentSyncPage(second.nextCursor, 2);
+        IncidentSyncPageDto updatePage = incidentService.getIncidentSyncPage(finalCursor, 2);
         assertTrue(updatePage.items.stream().anyMatch(item ->
                 "cursor-sync-incident-1".equals(item.id)));
     }
