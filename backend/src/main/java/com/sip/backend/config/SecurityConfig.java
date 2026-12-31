@@ -48,6 +48,8 @@ public class SecurityConfig {
                     (request, response, failure) -> response.sendError(401)))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/v1/nodes/enroll").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/v1/nodes/enrollment-tokens").hasAnyRole("ADMIN", "OPERATOR")
                 .requestMatchers("/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness").permitAll()
                 .requestMatchers("/", "/health", "/healthz", "/ping", "/api/v1/health").permitAll()
                 .requestMatchers("/ws/**").permitAll()
@@ -55,7 +57,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/v1/media/*").hasAnyRole("DEVICE", "NODE", "ADMIN", "OPERATOR")
                 .requestMatchers(HttpMethod.POST, "/api/v1/media/*/result").hasAnyRole("DEVICE", "NODE", "ADMIN", "OPERATOR")
                 .requestMatchers(HttpMethod.GET, "/api/v1/media/*/result").hasAnyRole("ADMIN", "OPERATOR")
-                .requestMatchers(HttpMethod.POST, "/api/v1/nodes/enroll", "/api/v1/nodes/*/heartbeat", "/api/v1/incidents", "/api/v1/incidents/with-evidence", "/api/v1/evidence/*/image").hasAnyRole("DEVICE", "NODE", "ADMIN", "OPERATOR")
+                .requestMatchers(HttpMethod.POST, "/api/v1/nodes/*/heartbeat", "/api/v1/incidents", "/api/v1/incidents/with-evidence", "/api/v1/evidence/*/image").hasAnyRole("DEVICE", "NODE", "ADMIN", "OPERATOR")
                 .requestMatchers("/api/v1/commands/**").hasAnyRole("DEVICE", "NODE", "ADMIN", "OPERATOR")
                 .anyRequest().authenticated()
             )

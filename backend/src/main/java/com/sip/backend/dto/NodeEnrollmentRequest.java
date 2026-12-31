@@ -1,9 +1,8 @@
 package com.sip.backend.dto;
 
-/** Installation-scoped idempotency key; the server owns the public node ID and name. */
+/** The installation UUID is local; the backend owns the public node identity. */
 public class NodeEnrollmentRequest {
     private String installationId;
-
     public String getInstallationId() { return installationId; }
     public void setInstallationId(String installationId) { this.installationId = installationId; }
 }

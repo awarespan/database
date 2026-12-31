@@ -54,7 +54,7 @@ class OpenApiContractTest {
                 .andExpect(jsonPath("$.paths['/api/v1/evidence/{incidentId}/image'].get.security[0].bearerAuth").exists())
                 .andExpect(jsonPath("$.components.schemas.DashboardDto").exists())
                 .andExpect(jsonPath("$.components.securitySchemes.bearerAuth").exists())
-                .andExpect(jsonPath("$.components.securitySchemes.enrollmentApiKey").exists())
+                .andExpect(jsonPath("$.components.securitySchemes.nodeProvisioningToken").exists())
                 .andExpect(jsonPath("$.components.securitySchemes.nodeId").exists())
                 .andExpect(jsonPath("$.components.securitySchemes.deviceSecret").exists())
                 .andExpect(jsonPath("$.components.securitySchemes.nodeToken").exists());

@@ -28,8 +28,13 @@ public class Node {
     @Column(name = "firmware_version")
     public String firmwareVersion;
 
+    /** Legacy plaintext credential retained only for existing installations until re-provisioned. */
     @Column(name = "device_secret")
     public String deviceSecret;
+
+    /** SHA-256 of backend-issued high-entropy device credentials for newly provisioned nodes. */
+    @Column(name = "device_secret_hash")
+    public String deviceSecretHash;
 
     @Column(name = "installation_id", unique = true)
     public String installationId;

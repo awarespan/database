@@ -48,9 +48,11 @@ public class NodeController {
     }
 
     @PostMapping("/enroll")
-    @SecurityRequirement(name = "enrollmentApiKey")
-    public ResponseEntity<NodeEnrollmentResponse> enrollNode(@RequestBody NodeEnrollmentRequest request) {
-        return ResponseEntity.ok(nodeService.enroll(request));
+    @SecurityRequirement(name = "nodeProvisioningToken")
+    public ResponseEntity<NodeEnrollmentResponse> enrollNode(
+            @RequestBody NodeEnrollmentRequest request,
+            @RequestHeader("X-Node-Provisioning-Token") String provisioningToken) {
+        return ResponseEntity.ok(nodeService.enroll(request, provisioningToken));
     }
 
     @PostMapping("/{id}/heartbeat")

@@ -51,7 +51,6 @@ public class DatabaseEnvironment implements EnvironmentPostProcessor, Ordered {
         if (production) {
             requireSecret(env.getProperty("app.jwt.secret"), "JWT_SECRET");
             requireSecret(env.getProperty("app.node.credential-salt"), "NODE_CREDENTIAL_SALT");
-            requireSecret(env.getProperty("app.device-api-key"), "DEVICE_API_KEY");
         }
         env.getPropertySources().addFirst(new MapPropertySource("awarespan-database", properties));
     }

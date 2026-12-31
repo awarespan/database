@@ -78,7 +78,7 @@ class DatabaseEnvironmentTest {
                 .withProperty("DB_PASSWORD", "fixture-password")
                 .withProperty("app.jwt.secret", "fixture-long-signing-key-for-tests")
                 .withProperty("app.node.credential-salt", "fixture-node-salt")
-                .withProperty("app.device-api-key", "fixture-enrollment-key");
+;
         new DatabaseEnvironment().postProcessEnvironment(environment, null);
         assertThat(environment.getProperty("spring.datasource.username")).isEqualTo("operator");
         assertThat(environment.getProperty("spring.datasource.password")).isEqualTo("fixture-password");
