@@ -10,6 +10,7 @@ import com.sip.backend.repository.NodeRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -19,6 +20,8 @@ import java.util.Optional;
 import java.util.UUID;
 import java.security.SecureRandom;
 import java.util.HexFormat;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 
 @Service
 public class NodeService {
@@ -27,21 +30,27 @@ public class NodeService {
 
     private final NodeRepository nodeRepository;
     private final NodeHeartbeatRepository heartbeatRepository;
+    private final NodeEnrollmentTokenService enrollmentTokens;
     private final SecureRandom secureRandom = new SecureRandom();
 
-    public NodeService(NodeRepository nodeRepository, NodeHeartbeatRepository heartbeatRepository) {
+    public NodeService(NodeRepository nodeRepository, NodeHeartbeatRepository heartbeatRepository,
+                       NodeEnrollmentTokenService enrollmentTokens) {
         this.nodeRepository = nodeRepository;
         this.heartbeatRepository = heartbeatRepository;
+        this.enrollmentTokens = enrollmentTokens;
     }
 
 
     @Transactional
-    public NodeEnrollmentResponse enroll(NodeEnrollmentRequest request) {
+    public NodeEnrollmentResponse enroll(NodeEnrollmentRequest request, String provisioningToken) {
         String installationId = request != null ? request.getInstallationId() : null;
         try {
             installationId = UUID.fromString(installationId == null ? "" : installationId).toString();
         } catch (IllegalArgumentException invalidUuid) {
             throw new IllegalArgumentException("A valid installationId UUID is required");
+        }
+        if (!enrollmentTokens.consume(provisioningToken, installationId)) {
+            throw new BadCredentialsException("Node provisioning token is invalid, expired, or already used");
         }
         Node node = nodeRepository.findByInstallationId(installationId).orElse(null);
         if (node == null) {
@@ -49,13 +58,22 @@ public class NodeService {
             node.id = "node-" + UUID.randomUUID();
             node.name = "AWARESPAN Edge Node " + node.id.substring(5, 13);
             node.installationId = installationId;
-            byte[] secret = new byte[32];
-            secureRandom.nextBytes(secret);
-            node.deviceSecret = HexFormat.of().formatHex(secret);
             node.status = Node.NodeStatus.UNKNOWN;
-            node = nodeRepository.save(node);
         }
-        return new NodeEnrollmentResponse(node.id, node.name, node.deviceSecret, node.status.name());
+        byte[] secret = new byte[32];
+        secureRandom.nextBytes(secret);
+        String deviceSecret = HexFormat.of().formatHex(secret);
+        node.deviceSecretHash = hashDeviceSecret(deviceSecret);
+        node.deviceSecret = null;
+        node = nodeRepository.save(node);
+        return new NodeEnrollmentResponse(node.id, node.name, deviceSecret, node.status.name());
+    }
+
+    private static String hashDeviceSecret(String secret) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(secret.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception impossible) { throw new IllegalStateException("SHA-256 is unavailable", impossible); }
     }
 
     @Transactional

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sip.backend.entity.User;
 import com.sip.backend.repository.UserRepository;
+import com.sip.backend.service.NodeEnrollmentTokenService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -31,8 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "spring.datasource.url=jdbc:h2:mem:operator-pipeline;DB_CLOSE_DELAY=-1;MODE=PostgreSQL",
-        "app.cors.allowed-origins=https://console.example.test",
-        "app.device-api-key=fixture-enrollment-key"
+        "app.cors.allowed-origins=https://console.example.test"
 })
 @ActiveProfiles("test")
 class OperatorPipelineTest {
@@ -40,6 +40,7 @@ class OperatorPipelineTest {
     @Autowired ObjectMapper json;
     @Autowired UserRepository users;
     @Autowired PasswordEncoder passwords;
+    @Autowired NodeEnrollmentTokenService enrollmentTokens;
 
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
@@ -47,8 +48,10 @@ class OperatorPipelineTest {
     void commitsNodeEventsAndOperatorDecisionsAndDeliversBothToAuthenticatedClients() throws Exception {
         String operator = "fixture-user-" + UUID.randomUUID();
         String password = UUID.randomUUID().toString();
-        var enrollment = send("POST", "/api/v1/nodes/enroll", Map.of("installationId", UUID.randomUUID().toString()),
-                Map.of("X-API-Key", "fixture-enrollment-key"));
+        String installationId = UUID.randomUUID().toString();
+        var provisioning = enrollmentTokens.issue(installationId);
+        var enrollment = send("POST", "/api/v1/nodes/enroll", Map.of("installationId", installationId),
+                Map.of("X-Node-Provisioning-Token", provisioning.token()));
         assertThat(enrollment.statusCode()).isEqualTo(200);
         JsonNode node = json.readTree(enrollment.body());
         String nodeId = node.path("nodeId").asText();

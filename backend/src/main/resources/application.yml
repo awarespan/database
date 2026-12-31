@@ -60,7 +60,6 @@ app:
     use-tls: ${MQTT_USE_TLS:false}
   node:
     credential-salt: ${NODE_CREDENTIAL_SALT:}
-  device-api-key: ${DEVICE_API_KEY:}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:}
 
